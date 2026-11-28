@@ -43,6 +43,7 @@ class HRState(TypedDict, total=False):
     # lookup / retrieve / calc
     lookup: dict               # 본인 조회 결과
     tools_used: list[str]      # 사용한 조회 도구 이름 (값은 로그에 남기지 않음)
+    search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임, 재검색 때 다시 씀)
     chunks: list[Chunk]        # 검색된 근거 조문
     calc: dict                 # 계산 결과
     retries: int               # 재검색 횟수 (최대 1)

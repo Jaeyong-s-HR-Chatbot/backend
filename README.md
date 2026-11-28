@@ -103,6 +103,7 @@ guard → classify ─┬─ sensitive (임직원) ────────→ �
 | ① 보안문서 판단 (`graph/conf_doc.py`) | 노사·징계·회의 단어가 있으면 로컬 LLM이 회의록 필요 여부 판단 | 같음 |
 | ② 의도 (`graph/llm_classify.py`, `graph/admin_intent_llm.py`) | 규칙이 rule·out_of_scope면 LLM 의도, LLM이 sensitive·refuse면 그 의도, 계산 값 | 대화 기록 거절이 아니면 LLM이 의도·집계 도구를 고름 |
 | ③ 기간·기준값 (`graph/admin_params_llm.py`) | – | 규칙이 비워 둔 값만, 질문에 근거가 있는 값만 |
+| ④ 검색어 보강 (`graph/search_terms.py`, `SEARCH_TERMS_LLM=on`) | 규정을 검색할 때 규정 용어 2~5개를 받아 키워드 검색어에만 덧붙임 (벡터 검색어·답변엔 안 들어감) | – |
 
 LLM은 로컬에서 돌려요. 보안문서 판단·기밀문서 답변은 `LLM_BASE_URL`이 `localhost`·`127.0.0.1`일 때만 LLM을 써서, 같은 서버에 둬도 Docker 서비스 이름이나 사설 IP로 넣으면 LLM을 안 써요.
 

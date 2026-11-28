@@ -190,9 +190,10 @@ def mode() -> str:
     return m
 
 
-def search(query: str, k: int = 5, wide: bool = False) -> list[dict]:
+def search(query: str, k: int = 5, wide: bool = False, terms: list[str] | None = None) -> list[dict]:
+    """terms: 검색어 보강 LLM이 고른 규정 용어. 키워드(BM25) 검색어에만 덧붙이고 벡터 검색어는 질문 그대로"""
     if config.SEARCH_MODE == "rag" and _rag() is not None:      # 질의 재작성·검색·(선택)재정렬을 rag 패키지가 함
-        return _rag()(query, k, wide)
+        return _rag()(query, k, wide)                           # (rag 패키지는 terms를 받지 않아요)
     k = k * 2 if wide else k
     # 내장 예시: DB도 청크 파일도 없을 때만 사용
     if not _chunks():
@@ -200,11 +201,13 @@ def search(query: str, k: int = 5, wide: bool = False) -> list[dict]:
                 for c in SAMPLE_CHUNKS if any(kw in query for kw in c["keywords"])]
         return hits[:k]
     query = rewrite(query)
+    extra = [t for t in (terms or []) if t not in query]
+    kw_query = f"{query} {' '.join(extra)}" if extra else query
     m = mode()
     if m == "rag":
         m = "auto"
     if m == "keyword":
-        return _keyword(query, k)
+        return _keyword(kw_query, k)
     if m == "vector":
-        return _vector(query, k) or _keyword(query, k)
-    return _rrf([_vector(query, 20), _keyword(query, 20)], k)
+        return _vector(query, k) or _keyword(kw_query, k)
+    return _rrf([_vector(query, 20), _keyword(kw_query, 20)], k)

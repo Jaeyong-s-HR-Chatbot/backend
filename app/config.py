@@ -51,6 +51,9 @@ LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "600"))
 CLASSIFY_LLM = _get("CLASSIFY_LLM", "on").lower() in {"1", "true", "yes", "on"}
 CLASSIFY_MODEL = _get("CLASSIFY_MODEL", LLM_MODEL) or LLM_MODEL
 CLASSIFY_TIMEOUT = float(_get("CLASSIFY_TIMEOUT", "30"))
+# 규정 검색어 보강 LLM (app/graph/search_terms.py). 임직원 질문을 검색할 때 규정 용어 2~5개를 받아 키워드 검색어에만 덧붙여요.
+# 분류 보조 LLM(CLASSIFY_LLM·CLASSIFY_MODEL)을 같이 쓰고, 그게 꺼져 있으면 이것도 꺼져요. 검색할 때마다 LLM 한 번 더 (27B GPU 약 1.4초)
+SEARCH_TERMS_LLM = _get("SEARCH_TERMS_LLM", "on").lower() in {"1", "true", "yes", "on"}
 
 # 인사·규정 DB (PostgreSQL + pgvector). 비어 있으면 DB 없이 가짜 데이터로 동작
 #   예: postgresql://postgres:비밀번호@localhost:5432/hrdb

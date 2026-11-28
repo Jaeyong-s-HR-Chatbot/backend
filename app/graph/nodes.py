@@ -17,7 +17,7 @@ from .. import calc_rules
 from ..fake_data import HR_RECORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
-from . import retriever
+from . import retriever, search_terms
 from .admin_classify import classify_admin_state
 from .state import HRState
 
@@ -324,7 +324,12 @@ def retrieve(s: HRState) -> HRState:
     """TODO 교체: 이재용 님 리트리버 (BGE-M3 + BM25 → RRF → bge-reranker-v2-m3)"""
     wide = s.get("retries", 0) > 0
     query = f"{question_text(s)} {s['search_hint']}" if s.get("search_hint") else question_text(s)
-    return {"chunks": retriever.search(query, k=5, wide=wide)}
+    # 임직원 질문만 검색어 보강 LLM (골든셋으로 잰 범위). 재검색이면 처음 받은 용어를 다시 써요
+    if "search_terms" in s:
+        terms = s["search_terms"]
+    else:
+        terms = search_terms.terms(question_text(s)) if s.get("role") != "hr_admin" else []
+    return {"chunks": retriever.search(query, k=5, wide=wide, terms=terms), "search_terms": terms}
 
 
 # ───────────── calc: 계산 Tool ─────────────
