@@ -178,8 +178,10 @@ def is_local() -> bool:
     return host in {"localhost", "127.0.0.1", "::1"}
 
 
-def chat_json(system: str, user: str, schema: dict, num_predict: int = 256) -> str:
-    """Ollama /api/chat에 JSON 스키마를 지정해 묻고 응답 글자를 돌려줘요. 실패하면 httpx 오류 등을 그대로 올려요."""
+def chat_json(system: str, user: str, schema: dict, num_predict: int = 256, num_ctx: int | None = None) -> str:
+    """Ollama /api/chat에 JSON 스키마를 지정해 묻고 응답 글자를 돌려줘요. 실패하면 httpx 오류 등을 그대로 올려요.
+    num_ctx: 프롬프트가 길 때 context 길이 (Ollama 기본값을 넘으면 앞부분이 말없이 잘려요)"""
+    options = {"temperature": 0, "num_predict": num_predict, **({"num_ctx": num_ctx} if num_ctx else {})}
     response = httpx.post(
         _chat_url(),
         json={
@@ -188,7 +190,7 @@ def chat_json(system: str, user: str, schema: dict, num_predict: int = 256) -> s
             "format": schema,
             "stream": False,
             "think": False,
-            "options": {"temperature": 0, "num_predict": num_predict},
+            "options": options,
         },
         timeout=config.CLASSIFY_TIMEOUT,
     )

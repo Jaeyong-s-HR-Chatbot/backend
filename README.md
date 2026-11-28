@@ -131,7 +131,7 @@ LLM은 로컬에서 돌려요. 보안문서 판단·기밀문서 답변은 `LLM_
 | 로그인 (`auth.py`) | `hr.users` 계정과 비밀번호 해시 확인, 역할은 `app.user_roles` | 가짜 계정 2개 |
 | 본인 조회 (`tools.py`) | `hr` 스키마에서 정해진 SQL로 조회 (연차, 복지포인트, 급여, 가족, 신청, 교육) | 가짜 값 |
 | 인사팀 집계 (`admin_tools.py`) | 집계 도구 49개를 정해진 SQL로 (개인정보 테이블은 안 읽음) | 사용 안 함 |
-| 규정 검색 (`graph/retriever.py`) | `rag.chunks`(항 단위)에서 키워드 검색, 임베딩 모델이 있으면 벡터와 합침. `SEARCH_MODE=rag`면 예전 `RAG-taehyeon` 패키지 사용 (2026-11-19 보관 → [experiments/rag-taehyeon](https://github.com/Jaeyong-s-HR-Chatbot/experiments/tree/main/rag-taehyeon)) | 내장 예시 5개 |
+| 규정 검색 (`graph/retriever.py`) | `SEARCH_MODE=article`: 조 검색 → 항으로 펼쳐 리랭크 (`graph/article_search.py`, `rag.articles`·`rag.chunks`·연결표 3개, BGE-M3·bge-reranker-v2-m3, GPU 권장). 그 밖에는 `rag.chunks`(항 단위)에서 키워드 검색, 임베딩 모델이 있으면 벡터와 합침. `SEARCH_MODE=rag`면 예전 `RAG-taehyeon` 패키지 사용 (2026-11-19 보관 → [experiments/rag-taehyeon](https://github.com/Jaeyong-s-HR-Chatbot/experiments/tree/main/rag-taehyeon)) | 내장 예시 5개 |
 | 기밀문서 (`conf_api.py`, `graph/conf_chat.py`) | `conf` 스키마에 원본·가린 사본 저장, 역할별 열람·검색 | 사용 안 함 |
 | 분류 보조 LLM (`graph/llm_classify.py` 등) | Ollama `/api/chat`으로 JSON 스키마 응답 (`CLASSIFY_MODEL`, 비우면 `LLM_MODEL`) | 규칙만 |
 | 답변 생성 (`graph/nodes.py`) | Ollama·vLLM 호출. 답변 길이는 `LLM_MAX_TOKENS`(기본 600)로 제한 | 가짜 LLM (조회 값과 가장 가까운 조문 표시) |
@@ -169,7 +169,7 @@ LLM은 로컬에서 돌려요. 보안문서 판단·기밀문서 답변은 `LLM_
 | 마스킹 (`guard`) | 태그 8종으로 가리고 측정 사례로 확인. 위 "마스킹" 절 참고 | 타인 이름·주소·병명은 가리지 않음 (팀 결정 필요). 글자로 풀어 쓴 번호는 못 잡음 | 진태현 |
 | 의도 분류 (`classify`) | 규칙 먼저 + 분류 보조 LLM (위 "의도 분류"). 27B로 처음 보는 질문까지 측정 | 피해 호소에 "다른 사람"이 들어가면 규칙이 refuse로 정해 LLM을 안 부름. 최종 코드로 Colab 재측정 | 진태현 |
 | 계산 (`calc`) | 출장비, 연차 일수, 시간외수당은 기준표로 계산(`CALC_TOOLS=on`일 때). 가족수당은 함수만 있음. LLM이 뽑는 계산 값은 종류 100%·값 88% | 계산 켜기 여부 결정, 가족수당·경조휴가 등 연결, 가정값(🔍) 항목은 값 확정 후 추가 | 진태현 |
-| 검색 (`retrieve`) | 항 단위 `rag.chunks`를 키워드 + (선택) 벡터로 검색, 리랭커 없음 | 정한 방식 B(조문 검색 + 항 리랭크, RAG 저장소 `colab/hang_long_article_eval.ipynb`)를 backend에 반영. 의도분류 → 검색 2단계 평가 | 이재용 · 진태현 |
+| 검색 (`retrieve`) | `SEARCH_MODE=article`이면 11/29 확정 ①k-avg (조 검색 + 항 리랭크 + LLM 규정 용어, RAG `colab/first_stage_compare.ipynb` 정답 조각 recall@5 0.776). 기본(`auto`)은 항 단위 키워드 + (선택) 벡터, 리랭커 없음 | 배포 서버(GPU)에서 `SEARCH_MODE=article`로 켜고 검색 시간·FP8 모델 결과 다시 재기. `VERIFY_MIN_SCORE`(0.3)를 리랭커 점수 기준으로 맞추기 | 이재용 · 진태현 |
 | 검증 (`verify`) | 검색 점수가 기준(0.3) 이상이면 통과. "규정에서 확인되지 않아요"로 시작하는 답변은 근거 없음으로 기록 | 키워드만 겹쳐도 통과해 근거 없이 답하는 경우가 있음. 재정렬 점수 기반으로 교체, 답변 숫자와 근거 대조 | 진태현 |
 | 권한 | 코드에서 사번·역할을 토큰으로 고정, 기밀문서는 역할별 원본·가림·거부, 개인정보 테이블은 읽지 않음 | 챗봇 전용 계정(`chatbot_ro`), RLS | 박규태 · 진태현 |
 | 로그 | HMAC-SHA256 가명 ID와 마스킹 질문·답변, 분류·근거·도구명·처리시간 저장. 조회 도구를 쓴 답변은 `answer_masked`를 비워 둠 | `.env`에 고정 `PSEUDO_KEY`를 안전하게 설정해야 재시작 후에도 가명 ID가 유지됨. "근거 없음"과 "권한 없음"을 구분하는 항목 추가 | 박규태 · 진태현 |
