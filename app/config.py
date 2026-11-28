@@ -57,6 +57,8 @@ SEARCH_TERMS_LLM = _get("SEARCH_TERMS_LLM", "on").lower() in {"1", "true", "yes"
 # 규정 용어 목록(내부규정 조 제목·정의 용어, 약 8천 자)을 프롬프트에 붙일지. DB가 있을 때만. 붙이면 context를 이만큼 늘려 보냄
 SEARCH_TERMS_VOCAB = _get("SEARCH_TERMS_VOCAB", "on").lower() in {"1", "true", "yes", "on"}
 SEARCH_TERMS_NUM_CTX = int(_get("SEARCH_TERMS_NUM_CTX") or "16384")
+# 규정 용어 목록 파일 (scripts/build_regulation_vocab.py 가 DB에서 만듦). 없으면 DB에서 바로 만듦
+SEARCH_TERMS_VOCAB_PATH = _get("SEARCH_TERMS_VOCAB_PATH") or str(Path(__file__).resolve().parent / "data" / "regulation_vocab.txt")
 
 # 인사·규정 DB (PostgreSQL + pgvector). 비어 있으면 DB 없이 가짜 데이터로 동작
 #   예: postgresql://postgres:비밀번호@localhost:5432/hrdb

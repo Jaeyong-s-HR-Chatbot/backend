@@ -82,13 +82,36 @@ def test_vocab_goes_into_prompt_with_bigger_context(monkeypatch, llm_on):
     assert calls[1]["system"] == search_terms.SYSTEM and "num_ctx" not in calls[1]   # 목록이 없으면 ①f2 그대로
 
 
-def test_vocab_empty_without_db(monkeypatch):
+def test_vocab_empty_without_file_and_db(monkeypatch, tmp_path):
     search_terms.vocab.cache_clear()
     monkeypatch.setattr(config, "USE_DB", False)
+    monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB_PATH", str(tmp_path / "none.txt"))
     try:
         assert search_terms.vocab() == ""
     finally:
         search_terms.vocab.cache_clear()
+
+
+def test_vocab_reads_file_first(monkeypatch, tmp_path):
+    p = tmp_path / "vocab.txt"
+    p.write_text("# 주석\n시차출퇴근자\n\n지각 및 조퇴\n시차출퇴근자\n", encoding="utf-8")
+    assert search_terms.read_vocab_file(p) == "시차출퇴근자, 지각 및 조퇴"      # 주석·빈 줄·중복 뺌
+    search_terms.vocab.cache_clear()
+    monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB_PATH", str(p))
+    monkeypatch.setattr(config, "USE_DB", True)
+    try:
+        assert search_terms.vocab() == "시차출퇴근자, 지각 및 조퇴"          # 파일이 있으면 DB 안 봄
+        monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB", False)
+        search_terms.vocab.cache_clear()
+        assert search_terms.vocab() == ""
+    finally:
+        search_terms.vocab.cache_clear()
+
+
+def test_committed_vocab_file():
+    v = search_terms.read_vocab_file(config.SEARCH_TERMS_VOCAB_PATH)
+    assert v and len(v.split(", ")) > 500
+    assert {"시차출퇴근자", "단시간근로자", "지각 및 조퇴", "장기국외훈련생의 선발요건", "휴직사유 및 기간"} <= set(v.split(", "))
 
 
 def test_chat_json_sends_num_ctx_only_when_given(monkeypatch, llm_on):

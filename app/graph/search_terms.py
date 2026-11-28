@@ -8,7 +8,7 @@ glossary.csv(단어표)가 못 잡는 직원 말투("방 같이 써야 돼?" →
 - ①f2 (11/28, 규정·법령 이름 거름): 0.733, ①f 대비 좋아짐 2 · 나빠짐 0 ("근로기준법"·"사내규정" 같은 이름은 검색에 도움이 안 됨)
 - ①h (규정 용어 목록을 줌): 0.737. 이 용어를 리랭커에도 주면(SEARCH_MODE=article, ①k-avg) 0.776 → 11/29 확정
 - 분류 호출에 합치는 안(①i 0.729, 분류 +1.0초, 의도 7문항 바뀜)은 안 넣음
-규정 용어 목록: DB가 있으면 내부규정 정의 조항의 “…”이란 용어 + 조 제목(흔한 제목 뺌)을 프롬프트 끝에 붙임 (규정 글에서만 뽑음,
+규정 용어 목록: app/data/regulation_vocab.txt (없으면 DB에서) — 내부규정 정의 조항의 “…”이란 용어 + 조 제목(흔한 제목 뺌)을 프롬프트 끝에 붙임 (규정 글에서만 뽑음,
 약 8천 자). 프롬프트가 길어서 Ollama num_ctx를 SEARCH_TERMS_NUM_CTX로 늘려 보내요 (기본 context면 앞부분이 잘림).
 분류 보조 LLM(llm_classify.chat_json·enabled)을 같이 써요. 꺼져 있거나 실패하면 빈 목록 → 검색어 그대로.
 """
@@ -16,6 +16,7 @@ import json
 import logging
 import re
 from functools import lru_cache
+from pathlib import Path
 
 from .. import config
 from . import llm_classify
@@ -57,10 +58,25 @@ def build_vocab(rows) -> str:
     return ", ".join(dict.fromkeys(defs + titles))
 
 
+def read_vocab_file(path) -> str | None:
+    """목록 파일 → "용어, 용어, …" (한 줄에 하나, #은 주석). 파일이 없으면 None"""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    lines = [l.strip() for l in p.read_text(encoding="utf-8").splitlines()]
+    return ", ".join(dict.fromkeys(l for l in lines if l and not l.startswith("#")))
+
+
 @lru_cache(maxsize=1)
 def vocab() -> str:
-    """규정 용어 목록 (DB가 없거나 SEARCH_TERMS_VOCAB=off면 빈 글)"""
-    if not (config.SEARCH_TERMS_VOCAB and config.USE_DB):
+    """규정 용어 목록: app/data/regulation_vocab.txt (scripts/build_regulation_vocab.py가 DB에서 만듦).
+    파일이 없으면 DB에서 바로 만들고, DB도 없거나 SEARCH_TERMS_VOCAB=off면 빈 글"""
+    if not config.SEARCH_TERMS_VOCAB:
+        return ""
+    from_file = read_vocab_file(config.SEARCH_TERMS_VOCAB_PATH)
+    if from_file is not None:
+        return from_file
+    if not config.USE_DB:
         return ""
     try:
         from .. import db

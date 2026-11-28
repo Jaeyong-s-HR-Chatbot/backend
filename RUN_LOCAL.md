@@ -113,6 +113,7 @@ python -X utf8 -m pip install sentence-transformers kiwipiepy
 - CPU로는 질문마다 리랭크가 수십 초~1분 넘게 걸려요. 시연·배포는 GPU에서 돌려요.
 - DB나 모델을 못 올리면 경고를 남기고 기본 검색으로 동작해요.
 - 검색어 보강(`SEARCH_TERMS_LLM`)이 꺼져 있으면 용어 없이 질문만으로 검색해요 (노트북 ①e, recall@5 0.712).
+- 검색어 보강 LLM은 규정 용어 목록 `app/data/regulation_vocab.txt`(내부규정 정의 용어 + 조 제목, 823개)를 보고 용어를 골라요. 규정이 바뀌면 `python -X utf8 scripts/build_regulation_vocab.py`로 다시 만들고 바뀐 줄을 확인해 커밋해요.
 
 ### rag 패키지로 검색하기 (선택)
 
