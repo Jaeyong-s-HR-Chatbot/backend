@@ -49,6 +49,16 @@ def test_terms_are_cleaned(monkeypatch, llm_on):
     assert calls[0]["schema"] == search_terms.SCHEMA
 
 
+def test_regulation_and_law_names_are_dropped(monkeypatch, llm_on):
+    monkeypatch.setattr(llm_classify, "chat_json", _answer(
+        {"terms": ["근로기준법", "사내규정", "휴가관리규정", "취업규칙", "보수규정 시행세칙", "교육훈련지침", "지급방법", "숙박비"]}))
+    assert search_terms.terms("출장 가면 방 같이 써?") == ["지급방법", "숙박비"]
+
+
+def test_prompt_forbids_names():
+    assert "규정·법령 이름" in search_terms.SYSTEM
+
+
 @pytest.mark.parametrize("bad", ["not json", json.dumps({"terms": "숙박비"}), json.dumps(["숙박비"])])
 def test_bad_response_gives_empty(monkeypatch, llm_on, bad):
     monkeypatch.setattr(llm_classify, "chat_json", _answer(bad))
