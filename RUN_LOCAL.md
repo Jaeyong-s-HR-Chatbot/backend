@@ -99,6 +99,22 @@ LLM_API_KEY=ollama
   ```
   설치 후 백엔드를 다시 켜면 `/health`의 `search`가 `hybrid`로 바뀌어요.
 
+### 조 검색 + 항 리랭크 (article, 11/29 확정)
+
+DB의 조(`rag.articles`)로 1차 검색하고, 후보 조를 항·연결 별표·서식안내·인용 조로 펼쳐 리랭커(bge-reranker-v2-m3)로 다시 매겨요. 검색어 보강 LLM이 고른 규정 용어를 BM25 검색어와 리랭커 질문(원래 질문 점수와 평균)에 같이 써요.
+
+```powershell
+python -X utf8 -m pip install sentence-transformers kiwipiepy
+```
+
+`.env`에 `SEARCH_MODE=article`을 넣고 다시 켜요. `/health`의 `search`가 `article`로 바뀌어요.
+
+- 처음 검색할 때 BGE-M3·리랭커를 올리고 조 2천여 개 임베딩을 계산해 `RETRIEVER_CACHE_DIR`(기본 `backend/.rag_cache`)에 둬요. GPU는 1분 안쪽, CPU는 수십 분 걸려요. 다음부터는 캐시를 써요.
+- CPU로는 질문마다 리랭크가 수십 초~1분 넘게 걸려요. 시연·배포는 GPU에서 돌려요.
+- DB나 모델을 못 올리면 경고를 남기고 기본 검색으로 동작해요.
+- 검색어 보강(`SEARCH_TERMS_LLM`)이 꺼져 있으면 용어 없이 질문만으로 검색해요 (노트북 ①e, recall@5 0.712).
+- 검색어 보강 LLM은 규정 용어 목록 `app/data/regulation_vocab.txt`(내부규정 정의 용어 + 조 제목, 823개)를 보고 용어를 골라요. 규정이 바뀌면 `python -X utf8 scripts/build_regulation_vocab.py`로 다시 만들고 바뀐 줄을 확인해 커밋해요.
+
 ### rag 패키지로 검색하기 (선택)
 
 `rag-main` 폴더의 검색 패키지(Dense + BM25 → RRF, 선택 재정렬)를 쓰려면:

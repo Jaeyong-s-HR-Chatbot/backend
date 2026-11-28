@@ -54,6 +54,11 @@ CLASSIFY_TIMEOUT = float(_get("CLASSIFY_TIMEOUT", "30"))
 # 규정 검색어 보강 LLM (app/graph/search_terms.py). 임직원 질문을 검색할 때 규정 용어 2~5개를 받아 키워드 검색어에만 덧붙여요.
 # 분류 보조 LLM(CLASSIFY_LLM·CLASSIFY_MODEL)을 같이 쓰고, 그게 꺼져 있으면 이것도 꺼져요. 검색할 때마다 LLM 한 번 더 (27B GPU 약 1.4초)
 SEARCH_TERMS_LLM = _get("SEARCH_TERMS_LLM", "on").lower() in {"1", "true", "yes", "on"}
+# 규정 용어 목록(내부규정 조 제목·정의 용어, 약 8천 자)을 프롬프트에 붙일지. DB가 있을 때만. 붙이면 context를 이만큼 늘려 보냄
+SEARCH_TERMS_VOCAB = _get("SEARCH_TERMS_VOCAB", "on").lower() in {"1", "true", "yes", "on"}
+SEARCH_TERMS_NUM_CTX = int(_get("SEARCH_TERMS_NUM_CTX") or "16384")
+# 규정 용어 목록 파일 (scripts/build_regulation_vocab.py 가 DB에서 만듦). 없으면 DB에서 바로 만듦
+SEARCH_TERMS_VOCAB_PATH = _get("SEARCH_TERMS_VOCAB_PATH") or str(Path(__file__).resolve().parent / "data" / "regulation_vocab.txt")
 
 # 인사·규정 DB (PostgreSQL + pgvector). 비어 있으면 DB 없이 가짜 데이터로 동작
 #   예: postgresql://postgres:비밀번호@localhost:5432/hrdb
@@ -62,11 +67,16 @@ USE_DB = bool(HRDB_URL)
 if not USE_DB:
     CHAT_LOG_DB = False
 
-# 규정 검색 방식: auto(임베딩 모델이 설치돼 있으면 hybrid, 없으면 keyword) / keyword / vector / hybrid / rag
+# 규정 검색 방식: article / auto(임베딩 모델이 설치돼 있으면 hybrid, 없으면 keyword) / keyword / vector / hybrid / rag
+#   article: 조 검색 → 항으로 펼쳐 리랭크 (graph/article_search.py, 11/29 확정 ①k-avg). DB·BGE-M3·리랭커가 필요하고
+#            못 올리면 auto로 동작. GPU 권장 (CPU는 질문마다 수십 초)
 #   rag: 옆 폴더의 rag 패키지(rag-main)로 검색. 못 불러오면 auto로 동작
 SEARCH_MODE = _get("SEARCH_MODE", "auto")
 RAG_PATH = _get("RAG_PATH")          # rag 패키지 폴더. 비우면 backend 옆의 rag-main
 EMBED_MODEL = _get("EMBED_MODEL", "BAAI/bge-m3")
+RERANK_MODEL = _get("RERANK_MODEL") or "BAAI/bge-reranker-v2-m3"
+# article 검색이 처음 한 번 계산하는 조 임베딩 캐시 폴더 (조 글이 바뀌면 새 파일)
+RETRIEVER_CACHE_DIR = _get("RETRIEVER_CACHE_DIR") or str(Path(__file__).resolve().parents[1] / ".rag_cache")
 
 # Confidential speech NLI classification is opt-in and loads only a local model directory.
 NLI_ENABLED = _get("NLI_ENABLED", "false").lower() in {"1", "true", "yes", "on"}

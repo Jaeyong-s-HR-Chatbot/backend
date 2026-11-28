@@ -18,6 +18,7 @@ def llm_on(monkeypatch):
     monkeypatch.setattr(config, "USE_FAKE_LLM", False)
     monkeypatch.setattr(config, "LLM_BASE_URL", "http://localhost:11434/v1")
     monkeypatch.setattr(config, "SEARCH_TERMS_LLM", True)
+    monkeypatch.setattr(search_terms, "vocab", lambda: "")      # 로컬 DB가 있어도 목록 없이 (목록은 따로 시험)
 
 
 def _answer(payload, calls=None):
@@ -53,6 +54,79 @@ def test_regulation_and_law_names_are_dropped(monkeypatch, llm_on):
     monkeypatch.setattr(llm_classify, "chat_json", _answer(
         {"terms": ["근로기준법", "사내규정", "휴가관리규정", "취업규칙", "보수규정 시행세칙", "교육훈련지침", "지급방법", "숙박비"]}))
     assert search_terms.terms("출장 가면 방 같이 써?") == ["지급방법", "숙박비"]
+
+
+def test_build_vocab_takes_defined_terms_and_internal_titles():
+    rows = [
+        {"doc_kind": "내부규정", "chunk_type": "조문", "article_title": "정의", "text": "1. “시차출퇴근자”란 출퇴근 시각을 …"},
+        {"doc_kind": "내부규정", "chunk_type": "조문", "article_title": "지각 및 조퇴", "text": "직원이 지각할 경우"},
+        {"doc_kind": "내부규정", "chunk_type": "별표", "article_title": "", "text": "\"단시간근로자\"란 …"},
+        {"doc_kind": "내부규정", "chunk_type": "조문", "article_title": "지각 및 조퇴", "text": "② …"},
+        {"doc_kind": "법령", "chunk_type": "조문", "article_title": "연차 유급휴가", "text": "“근로자”란 …"},
+    ]
+    assert search_terms.build_vocab(rows) == "시차출퇴근자, 단시간근로자, 지각 및 조퇴"   # 흔한 제목·법령·중복 뺌
+
+
+def test_vocab_goes_into_prompt_with_bigger_context(monkeypatch, llm_on):
+    calls = []
+    def fake(system, user, schema, num_predict=256, **kw):
+        calls.append({"system": system, **kw})
+        return json.dumps({"terms": ["시차출퇴근자"]}, ensure_ascii=False)
+    monkeypatch.setattr(llm_classify, "chat_json", fake)
+    monkeypatch.setattr(search_terms, "vocab", lambda: "시차출퇴근자, 지각 및 조퇴")
+    assert search_terms.terms("출근을 1시간 늦추고 싶어") == ["시차출퇴근자"]
+    assert calls[0]["system"].endswith("[규정 용어 목록]\n시차출퇴근자, 지각 및 조퇴")
+    assert calls[0]["num_ctx"] == config.SEARCH_TERMS_NUM_CTX
+    monkeypatch.setattr(search_terms, "vocab", lambda: "")
+    search_terms.terms("출근을 1시간 늦추고 싶어")
+    assert calls[1]["system"] == search_terms.SYSTEM and "num_ctx" not in calls[1]   # 목록이 없으면 ①f2 그대로
+
+
+def test_vocab_empty_without_file_and_db(monkeypatch, tmp_path):
+    search_terms.vocab.cache_clear()
+    monkeypatch.setattr(config, "USE_DB", False)
+    monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB_PATH", str(tmp_path / "none.txt"))
+    try:
+        assert search_terms.vocab() == ""
+    finally:
+        search_terms.vocab.cache_clear()
+
+
+def test_vocab_reads_file_first(monkeypatch, tmp_path):
+    p = tmp_path / "vocab.txt"
+    p.write_text("# 주석\n시차출퇴근자\n\n지각 및 조퇴\n시차출퇴근자\n", encoding="utf-8")
+    assert search_terms.read_vocab_file(p) == "시차출퇴근자, 지각 및 조퇴"      # 주석·빈 줄·중복 뺌
+    search_terms.vocab.cache_clear()
+    monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB_PATH", str(p))
+    monkeypatch.setattr(config, "USE_DB", True)
+    try:
+        assert search_terms.vocab() == "시차출퇴근자, 지각 및 조퇴"          # 파일이 있으면 DB 안 봄
+        monkeypatch.setattr(config, "SEARCH_TERMS_VOCAB", False)
+        search_terms.vocab.cache_clear()
+        assert search_terms.vocab() == ""
+    finally:
+        search_terms.vocab.cache_clear()
+
+
+def test_committed_vocab_file():
+    v = search_terms.read_vocab_file(config.SEARCH_TERMS_VOCAB_PATH)
+    assert v and len(v.split(", ")) > 500
+    assert {"시차출퇴근자", "단시간근로자", "지각 및 조퇴", "장기국외훈련생의 선발요건", "휴직사유 및 기간"} <= set(v.split(", "))
+
+
+def test_chat_json_sends_num_ctx_only_when_given(monkeypatch, llm_on):
+    sent = []
+
+    class Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "{}"}}
+    monkeypatch.setattr(httpx, "post", lambda url, json, timeout: sent.append(json) or Resp())
+    llm_classify.chat_json("s", "u", {}, 96, num_ctx=16384)
+    llm_classify.chat_json("s", "u", {}, 96)
+    assert sent[0]["options"]["num_ctx"] == 16384 and "num_ctx" not in sent[1]["options"]
 
 
 def test_prompt_forbids_names():
