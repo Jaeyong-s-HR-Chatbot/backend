@@ -24,6 +24,14 @@ from .state import HRState
 log = logging.getLogger("hr_chat")
 
 VERIFY_MIN_SCORE = config.VERIFY_MIN_SCORE   # 근거 점수가 이보다 낮으면 재검색 → 그래도 낮으면 거절
+VERIFY_MIN_SCORE_ARTICLE = config.VERIFY_MIN_SCORE_ARTICLE   # article 검색(리랭커 점수)일 때 기준
+
+
+def _min_score(chunks: list) -> float:
+    """검색 1위 근거가 리랭커 점수(article 검색)면 그 기준, 아니면 기존 기준"""
+    return VERIFY_MIN_SCORE_ARTICLE if chunks and chunks[0].get("score_kind") == "rerank" else VERIFY_MIN_SCORE
+
+
 MAX_RETRIES = 1
 LOOKUP_ANSWER_LOG_PLACEHOLDER = "[본인 조회 답변 · 내용 미저장]"
 ADMIN_ANSWER_LOG_PLACEHOLDER = "[인사팀 집계 답변 · 내용 미저장]"
@@ -763,9 +771,9 @@ def verify(s: HRState) -> HRState:
     chunks = s.get("chunks", [])
     if s.get("admin_result") is not None:
         # 인사팀: 집계 표가 답이라 재검색하지 않아요. 맞는 규정(점수 기준 이상)이 없으면 근거 표시만 비워요
-        rule_ok = bool(chunks) and chunks[0]["score"] >= VERIFY_MIN_SCORE
+        rule_ok = bool(chunks) and chunks[0]["score"] >= _min_score(chunks)
         return {"verified": bool(s.get("answer")), **({} if rule_ok else {"chunks": []})}
-    ok = bool(chunks) and chunks[0]["score"] >= VERIFY_MIN_SCORE and bool(s.get("answer"))
+    ok = bool(chunks) and chunks[0]["score"] >= _min_score(chunks) and bool(s.get("answer"))
     return {"verified": ok, "retries": s.get("retries", 0) + (0 if ok else 1)}
 
 

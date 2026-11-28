@@ -345,7 +345,7 @@ class ArticleSearch:
             top = d.hang[pick[0]] if pick else d.hang[r["body"][0] if r["body"] else r["attach"][0]]
             out.append({"id": r["id"], "citation": _cite(top), "revised": top.revised, "text": text,
                         "score": round(max(0.0, min(1.0, r["score"])), 3), "chunk_ids": ids, "via": r["via"],
-                        "doc_kind": top.doc_kind})
+                        "doc_kind": top.doc_kind, "score_kind": "rerank"})
         return out
 
     def search(self, question: str, k: int = K_CONTEXT, terms: list[str] | None = None) -> list[dict]:

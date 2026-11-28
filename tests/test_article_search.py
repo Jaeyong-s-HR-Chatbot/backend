@@ -204,3 +204,23 @@ def test_engine_none_without_db(monkeypatch):
         assert A.engine() is None and A.search("연차") is None
     finally:
         A.engine.cache_clear()
+
+
+# ───────────── 검증 기준 (리랭커 점수) ─────────────
+def test_search_results_are_marked_rerank(data):
+    assert all(h["score_kind"] == "rerank" for h in engine(data).search("연차휴가 가산", k=2))
+
+
+@pytest.mark.parametrize("kind, score, ok", [
+    ("rerank", 0.15, True),     # article 검색: 0.1 기준
+    ("rerank", 0.05, False),
+    (None, 0.15, False),        # 기존 검색: 0.3 기준 그대로
+    (None, 0.35, True),
+])
+def test_verify_uses_article_threshold_for_rerank_scores(kind, score, ok):
+    from app.graph import nodes
+    chunk = {"id": "r03:제23조", "citation": "x", "revised": "", "text": "t", "score": score,
+             **({"score_kind": kind} if kind else {})}
+    out = nodes.verify({"intent": "rule", "chunks": [chunk], "answer": "답", "retries": 0})
+    assert out["verified"] is ok
+    assert nodes.VERIFY_MIN_SCORE_ARTICLE == config.VERIFY_MIN_SCORE_ARTICLE == 0.1
