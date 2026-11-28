@@ -145,9 +145,20 @@ def test_admin_llm_bad_values_keep_rule_values(monkeypatch, llm_on):
     assert r["admin_params"] == rule["admin_params"]
 
 
-def test_admin_llm_not_called_without_tool(monkeypatch, llm_on):
+def test_admin_rule_question_is_decided_by_llm(monkeypatch, llm_on):
+    """인사팀 의도·도구는 LLM이 고름 (11/23 d5c5e01). 규정 질문이면 LLM이 rule·도구 없음을 내고, 인자 LLM은 안 부름"""
+    calls = []
+    monkeypatch.setattr(llm_classify, "chat_json", _fake_chat({"intent": "rule", "admin_tool": None}, calls))
+    r = classify_admin_state(_admin_state("출산휴가는 며칠까지 줄 수 있어?"), TODAY)
+    assert r["intent"] == "rule" and not r.get("admin_tool")
+    assert len(calls) == 1
+
+
+def test_admin_chat_log_refusal_skips_llm(monkeypatch, llm_on):
+    """규칙이 대화 기록 거절로 정한 질문만 LLM을 안 부름"""
     monkeypatch.setattr(llm_classify, "chat_json", lambda *a, **k: pytest.fail("LLM called"))
-    assert classify_admin_state(_admin_state("출산휴가는 며칠까지 줄 수 있어?"), TODAY)["intent"] == "rule"
+    r = classify_admin_state(_admin_state("박지현 과장이 챗봇한테 뭐 물어봤어?"), TODAY)
+    assert r["intent"] == "refuse" and r["refuse_reason"] == "chat_log"
 
 
 def test_admin_params_validation():
