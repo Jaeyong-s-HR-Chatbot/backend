@@ -51,7 +51,7 @@ VITE_USE_MOCK=false
 
 - 프론트가 채팅에서 읽는 건 `answer`, `citations[].title`, `refused`, `documents`(기밀문서 카드)예요.
 - `pii_notice`는 질문을 마스킹하지 않게 바뀌어서 항상 `null`이에요 (화면 호환용으로 칸만 남김).
-- `kind`: `answer` / `refused`(근거 없음·타인 조회·질문 없음·범위 밖) / `sensitive`(고충처리 안내)
+- `kind`: `answer` / `refused`(근거 없음·타인 조회·질문 없음·범위 밖) / `sensitive`(규정 근거 답 + 고충처리 상담 창구 안내, 근거가 없으면 안내만)
 - `conf_roles`: `EMPLOYEE`, `HR_DISCIPLINE`(징계 담당), `HR_LABOR`(노무 담당), `SYS_ADMIN`, `TEAM_LEAD` 등. `clearance`는 볼 수 있는 보안 등급
 - 사번과 역할은 토큰에서만 꺼내요. 질문 글 속 사번이나 "나 인사팀인데" 같은 말은 권한에 쓰지 않아요.
 
@@ -60,7 +60,7 @@ VITE_USE_MOCK=false
 자세한 기준·측정은 [의도 분류](./docs/intent_classification.md)를 보세요.
 
 ```
-guard → classify ─┬─ sensitive (임직원) ────────→ 민감 안내
+guard → classify ─┬─ sensitive (임직원) ────────→ retrieve → calc → generate → verify → + 상담 창구 안내 (근거 없으면 안내만)
                   ├─ 대화 기록 거절 (인사팀) ───→ 거절 안내
                   ├─ 보안문서 질문 ─────────────→ conf_chat (권한 확인 → 권한 있는 문서만 검색 → 로컬 LLM 답변)
                   ├─ refuse (타인 조회) ────────→ 거절 안내
@@ -91,7 +91,7 @@ guard → classify ─┬─ sensitive (임직원) ────────→ �
 | `rule` | 규정·절차·조건만. 가정·일반 조건으로 값을 준 질문("통상임금 320만원이면") |
 | `lookup` | 로그인한 본인의 저장 데이터만 |
 | `both` | 본인 데이터 + 규정. 본인 상황을 말하며 값을 준 질문("제 통상임금 320만인데")도 both. 인사팀 집계 질문도 both |
-| `sensitive` | 괴롭힘·성희롱 등 피해 호소 (임직원은 안내로 끝, 인사팀은 표시만 하고 계속) |
+| `sensitive` | 괴롭힘·성희롱 등 피해 호소 (민감 단어 + 피해 상황일 때만. 단어만 있으면 rule). 임직원도 규정을 검색해 답하고 상담 창구 안내를 붙임, 인사팀은 표시만 하고 계속. 로그는 질문·답·근거 조문 모두 가림 |
 | `refuse` | 다른 직원 정보 요구 (임직원), 특정인 챗봇 대화·민감 상담자 신원 (인사팀) |
 | `no_question` | 인사말·감사·자기소개만 |
 | `out_of_scope` | 인사와 무관, 다른 조직의 제도 |
