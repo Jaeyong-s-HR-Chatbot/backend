@@ -63,10 +63,11 @@ def test_sqlite_demo_roles(emp_id, expected, sqlite_roles):
 
 
 def test_expired_future_and_non_global_grants_are_ignored(sqlite_roles):
-    yesterday = (date.today() - timedelta(days=1)).isoformat()
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    sqlite_roles.execute("UPDATE app.user_roles SET valid_to = ? WHERE emp_id = ?", (yesterday, "E1686"))
-    sqlite_roles.execute("UPDATE app.user_roles SET valid_from = ? WHERE emp_id = ?", (tomorrow, "E1707"))
+    # SQLite CURRENT_DATE는 UTC라 한국 00~09시엔 하루 늦어요. 하루 차이면 그 시간에 "어제 만료"가 아직 유효로 보여서 이틀로 둠
+    expired = (date.today() - timedelta(days=2)).isoformat()
+    future = (date.today() + timedelta(days=2)).isoformat()
+    sqlite_roles.execute("UPDATE app.user_roles SET valid_to = ? WHERE emp_id = ?", (expired, "E1686"))
+    sqlite_roles.execute("UPDATE app.user_roles SET valid_from = ? WHERE emp_id = ?", (future, "E1707"))
     sqlite_roles.execute("UPDATE app.user_roles SET scope_type = 'DEPT' WHERE emp_id = ?", ("E1622",))
     for emp_id in ("E1686", "E1707", "E1622"):
         assert roles.get_roles(emp_id) == {"EMPLOYEE"}
