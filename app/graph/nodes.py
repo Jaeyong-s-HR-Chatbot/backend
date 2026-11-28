@@ -135,6 +135,14 @@ _HR_WORDS = [
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
 _RULE_WORDS = ["규정", "기준", "조건", "받을 수", "어떻게", "방법", "절차", "계산", "왜"]
+# 내 데이터 단어가 있어도 규정을 물어보는 말투 → lookup이 아님 (검색 필요)
+#   가능·허용 ("써도 되나요", "휴직되나요"), 가정 ("안 쓰면", "치료받아야 하면"), 검증 ("받는 게 맞아?")
+_RULE_FORM = re.compile(
+    r"되나요|되나\?|될까|되는지|돼요\?|해도\s*돼|해도\s*되|써도\s*돼|써도\s*되|할\s*수\s*있|쓸\s*수\s*있"
+    r"|받나요|받나\?|(?:하면|쓰면|되면|으면)(?=\s|요|\?|$)"
+    r"|맞아\?|맞나|맞는\s*(?:거|건|지)|맞게|정상(?:인가|이야|이에요|일까)"
+    r"|건가요|는\s*건지|주는지"
+)
 _TOOL_WORDS = ["연차", "휴가 며칠 남", "복지포인트", "복지 포인트", "포인트", "급여", "월급", "실수령", "통상임금", "수당 얼마 나왔",
                "가족수당", "부양가족", "교육", "이수"]   # app/tools.py의 조회 도구와 같은 단어
 
@@ -209,7 +217,7 @@ def _classify_signals(s: HRState) -> tuple[bool, bool, bool, bool]:
         and not has_read_tool
         and not has_application_status
     )
-    asks_rule = any(w in intent_q for w in _RULE_WORDS)
+    asks_rule = any(w in intent_q for w in _RULE_WORDS) or bool(_RULE_FORM.search(intent_q))
     return is_self, has_tool, future_application_only, asks_rule
 
 
