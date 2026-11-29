@@ -93,6 +93,49 @@ def test_cap_units_fills_with_held_laws():
     assert [r["id"] for r in A.cap_units(ranked, 5, 2)] == [r["id"] for r in ranked]   # 내부규정이 모자라면 법령으로 채움
 
 
+# ───────────── 연결 자리 ─────────────
+def RV(i):
+    return {"id": i, "score": 0, "via": "1차"}
+
+
+def _ids(rs):
+    return [r["id"] for r in rs]
+
+
+LINKS = A.Data(hang=[], first=[], articles=set(),
+               ref_fwd={"r01:제1조": ["r01:제9조"], "r02:제5조": ["r01:제2조"]}, exc_rev={"r01:제3조": ["r01:제8조"]})
+
+
+def test_link_slot_lifts_best_linked_article_to_last_slot():
+    ranked = [RV("r01:제1조"), RV("r01:제2조"), RV("r01:제3조"), RV("r01:제4조"), RV("r01:제5조"),
+              RV("r01:제6조"), RV("r01:제8조"), RV("r01:제9조")]
+    out = A.link_slot(ranked, 6, LINKS)
+    assert _ids(out)[:6] == ["r01:제1조", "r01:제2조", "r01:제3조", "r01:제4조", "r01:제5조", "r01:제8조"]   # 예외 조가 더 높음
+    assert "연결자리" in out[5]["via"] and len(out) == len(ranked)
+    assert _ids(out)[6:] == ["r01:제6조", "r01:제9조"]                       # 밀린 6등은 뒤로
+
+
+def test_link_slot_uses_reverse_citation():
+    ranked = [RV("r01:제2조"), RV("r01:제4조"), RV("r09:제1조"), RV("r02:제5조")]
+    assert _ids(A.link_slot(ranked, 3, LINKS)) == ["r01:제2조", "r01:제4조", "r02:제5조", "r09:제1조"]   # 제2조를 따르는 조
+
+
+def test_link_slot_keeps_order_without_link():
+    ranked = [RV("r09:제1조"), RV("r09:제2조"), RV("r01:제9조")]
+    assert A.link_slot(ranked, 2, LINKS) == ranked
+
+
+def test_link_slot_respects_law_cap():
+    d = A.Data(hang=[], first=[], articles=set(), ref_fwd={"r01:제1조": ["L01:제9조"]})
+    ranked = [RV("r01:제1조"), RV("L01:제1조"), RV("L01:제2조"), RV("r01:제7조"), RV("L01:제9조")]
+    assert A.link_slot(ranked, 4, d) == ranked                              # 위 3자리에 법령 2개 → 법령은 안 올림
+
+
+def test_search_adds_link_slot(data):
+    hits = engine(data).search("질병 병가 60일", k=1)
+    assert [h["id"] for h in hits] == ["r03:제24조", "r03:제23조"]          # 1자리 + 제24조가 따르는 제23조
+
+
 # ───────────── 검색 단계 ─────────────
 @pytest.fixture
 def data():

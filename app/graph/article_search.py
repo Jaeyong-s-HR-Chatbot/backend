@@ -10,7 +10,10 @@ RAG colab/first_stage_compare.ipynb 13·14번 셀의 ①k-avg를 그대로 옮�
   펼치기 조 → 항 + 연결 별표(별표당 3조각) + 서식안내. 후보마다 가장 비슷한 조각 하나는 꼭, 모두 200쌍까지
   리랭크 bge-reranker-v2-m3. LLM 용어가 있으면 (질문 점수 + "질문 용어" 점수) / 2  ← ①k-avg
         조 점수 = 조각 점수 최고값. 같은 별표가 여러 조에 붙으면 별표 점수는 본문 점수가 가장 높은 조만 받음
-  자리  5자리 중 법령은 2개까지 (1등이 법령이면 제한 없음)
+  자리  점수 순 5자리 (법령은 2개까지, 1등이 법령이면 제한 없음) + 연결 자리 1
+        연결 자리: 위 5자리 조가 따르는·준용하는 조, 그 조를 따르는·준용하는 조, 예외 조 중 후보에서 가장 높은 조
+        (없으면 6등). 노트북 final_fp8_eval 18번 셀 "6자리 (5 + 연결 1)" (11/30): 멀티홉 두 홉 다 0.731 → 0.838,
+        골든셋 recall 0.780 → 0.800 (나빠진 문항 없음)
   글    조마다 항을 점수 순으로 1,200자까지 (넘는 항은 건너뛰고 들어가는 항을 넣음) + 별표 2조각(1,500자) + 서식안내 1
 
 출력은 retriever.search 약속 그대로 [{id, citation, revised, text, score}] (조 하나가 한 항목, score는 리랭커 0~1).
@@ -41,6 +44,7 @@ K_CONTEXT, MAX_CHARS_PER_ARTICLE = 5, 1200
 REF_TOP_UNITS, REF_PER_UNIT, APPX_CHUNKS, PAIR_CAP = 10, 3, 3, 200
 CTX_APPX, CTX_FORM, MAX_CHARS_APPX = 2, 1, 1500
 LAW_CAP = 2
+LINK_SLOTS = 1                       # 점수 순 k자리 뒤에 붙이는 연결 자리 (0이면 끔)
 EMBED_MAX_SEQ, RERANK_MAX_LEN = 1024, 1024
 _MASK = re.compile(r"\[[^\]]*\]")
 
@@ -79,6 +83,15 @@ class Data:
         self.by_art: dict[str, list[int]] = defaultdict(list)
         for j, c in enumerate(self.hang):
             self.by_art[c.article_id].append(j)
+        rev = defaultdict(list)                           # 따른다·준용 거꾸로: to → from
+        for a, ts in self.ref_fwd.items():
+            for t in ts:
+                rev[t].append(a)
+        self.ref_rev: dict[str, list[str]] = {k: _dedupe(v) for k, v in rev.items()}
+
+    def linked(self, u: str) -> set[str]:
+        """연결 자리 후보: u가 따르는·준용하는 조, u를 따르는·준용하는 조, u의 예외 조"""
+        return set(self.ref_fwd.get(u, [])) | set(self.ref_rev.get(u, [])) | set(self.exc_rev.get(u, []))
 
 
 def _dedupe(xs):
@@ -349,8 +362,12 @@ class ArticleSearch:
         return out
 
     def search(self, question: str, k: int = K_CONTEXT, terms: list[str] | None = None) -> list[dict]:
-        ranked, sc = self.rank(question, terms, k)
-        return self.context(ranked, sc, k)
+        """점수 순 k자리 + 연결 자리 LINK_SLOTS (법령 2자리 제한은 합친 k + 1자리 기준, 노트북과 같음)"""
+        n = k + LINK_SLOTS
+        ranked, sc = self.rank(question, terms, n)
+        if LINK_SLOTS:
+            ranked = link_slot(ranked, n, self.d)
+        return self.context(ranked, sc, n)
 
 
 def head_of(c: Chunk) -> str:
@@ -381,6 +398,23 @@ def cap_units(ranked, k, law_cap=None):
     while held and len(top) < k:
         top.append(held.pop(0))
     return top + held + rest
+
+
+def link_slot(ranked, k, d: Data):
+    """k번째 자리를 위 k-1자리 조와 연결된 후보 중 가장 높은 조에 줌 (없으면 그대로).
+    법령 2자리 규칙은 지킴: 위 자리에 법령이 이미 2개면(1등이 법령이 아닐 때) 법령은 안 올림"""
+    top = ranked[:k - 1]
+    if not top:
+        return ranked
+    want = set().union(*(d.linked(r["id"]) for r in top)) - {r["id"] for r in top}
+    law_full = not is_law_unit(top[0]["id"]) and sum(is_law_unit(r["id"]) for r in top) >= LAW_CAP
+    for n in range(k - 1, len(ranked)):
+        r = ranked[n]
+        if r["id"] in want and not (law_full and is_law_unit(r["id"])):
+            if n == k - 1:
+                return ranked
+            return ranked[:k - 1] + [dict(r, via=r["via"] + "+연결자리")] + ranked[k - 1:n] + ranked[n + 1:]
+    return ranked
 
 
 # ───────────── 실제 모델·DB로 한 번 만들기 ─────────────
