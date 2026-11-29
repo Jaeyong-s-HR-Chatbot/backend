@@ -51,7 +51,8 @@ def ask(q, user="e1584"):
     return r.json()
 
 
-def test_health_db():
+def test_health_db(monkeypatch):
+    monkeypatch.setattr(config, "HEALTH_DETAIL", True)
     h = c.get("/health").json()
     assert h["db"]["ok"] and h["db"]["employees"] == 800 and h["db"]["chunks"] > 1000
 

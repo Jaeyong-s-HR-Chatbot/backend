@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 # 로그인 토큰
 JWT_SECRET = _get("JWT_SECRET", "dev-only-change-me-please-32bytes-min!!")
 JWT_EXPIRE_MIN = int(_get("JWT_EXPIRE_MIN", "480"))
+# /health 상세 정보(LLM 모델, DB·검색 상태, 가명 키 상태). 로그인 없이 보이므로 기본은 끔. 로컬 개발에서만 true
+HEALTH_DETAIL = _get("HEALTH_DETAIL", "false").lower() in {"1", "true", "yes", "on"}
 PSEUDO_KEY = _get("PSEUDO_KEY")
 PSEUDO_KEY_STATUS = "fixed" if PSEUDO_KEY else "temporary"
 if not PSEUDO_KEY:

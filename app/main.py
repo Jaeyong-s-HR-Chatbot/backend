@@ -33,6 +33,8 @@ app.include_router(conf_api.router)
 
 @app.get("/health")
 def health():
+    if not config.HEALTH_DETAIL:
+        return {"ok": True}
     return {"ok": True, "llm": "fake" if config.USE_FAKE_LLM else config.LLM_MODEL,
             "db": db.ping() if config.USE_DB else "fake (HRDB_URL 없음)",
             "search": retriever.mode() if (config.USE_DB or config.RULES_CHUNKS_PATH) else "내장 예시 5개",
