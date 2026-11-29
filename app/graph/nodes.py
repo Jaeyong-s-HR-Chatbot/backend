@@ -652,6 +652,7 @@ def _clean(text: str) -> str:
 
 
 ADMIN_PROMPT_ROWS = 30   # 집계 표를 LLM에 넘길 최대 행 수 (전체 표는 답변 뒤에 코드가 붙임)
+PROMPT_CHUNKS = 6        # 답변 프롬프트에 넣는 근거 수: article 검색 5자리 + 연결 자리 1 (재검색 결과도 앞 6개만)
 
 
 def _prompt_lookup(s: HRState) -> dict:
@@ -668,7 +669,7 @@ def _llm_answer(s: HRState) -> str:
     ctx = "\n\n".join(
         f"[{c['citation']}]\n{c['text']}"
         + (f"\n[예시 설명]\n{c['canned']}" if c.get("canned") else "")
-        for c in s.get("chunks", [])[:5]
+        for c in s.get("chunks", [])[:PROMPT_CHUNKS]
     )
     user_prompt = (
         f"[근거]\n{ctx or '(없음)'}\n\n"
@@ -693,6 +694,7 @@ def _llm_answer(s: HRState) -> str:
                 "options": {
                     "temperature": 0,
                     "num_predict": config.LLM_MAX_TOKENS,
+                    "num_ctx": config.LLM_NUM_CTX,   # 기본 context면 긴 근거의 앞부분(시스템 프롬프트 포함)이 말없이 잘림
                 },
             },
             timeout=config.LLM_TIMEOUT,

@@ -45,6 +45,8 @@ RULES_CHUNKS_PATH = _get("RULES_CHUNKS_PATH")
 USE_FAKE_LLM = not LLM_BASE_URL
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "180"))   # 노트북에서 조문 5개를 읽으면 오래 걸릴 수 있어 넉넉하게
 LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "600"))
+# 답변 LLM context 길이 (Ollama /api/chat에만 보냄). 근거 6개면 보통 6천~1만 자라 Ollama 기본값으론 잘려요. vLLM은 --max-model-len
+LLM_NUM_CTX = int(_get("LLM_NUM_CTX") or "16384")
 
 # 의도 분류 보조 LLM. 분류는 항상 규칙이 먼저 하고, 규칙이 약한 세 군데에만 LLM을 물어요.
 #   ① 보안문서 판단 (주제어가 있는 질문만, 로컬 LLM만)  ② 임직원: 놓친 민감·타인 조회 보완, 규칙이 rule·out_of_scope면 LLM 의도(질문 없음 포함), 계산 값
