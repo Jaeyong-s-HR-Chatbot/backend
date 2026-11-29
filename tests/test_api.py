@@ -345,8 +345,14 @@ def test_sensitive_without_evidence_falls_back_to_counseling(monkeypatch):
     assert "고충처리 담당자" in s["answer"]
 
 
-def test_health_reports_pseudo_key_status():
+def test_health_reports_pseudo_key_status(monkeypatch):
+    monkeypatch.setattr(config, "HEALTH_DETAIL", True)
     assert c.get("/health").json()["pseudo_key"] == "fixed"
+
+
+def test_health_hides_details_by_default(monkeypatch):
+    monkeypatch.setattr(config, "HEALTH_DETAIL", False)
+    assert c.get("/health").json() == {"ok": True}
 
 
 def test_sensitive_question_is_replaced_in_log(caplog):

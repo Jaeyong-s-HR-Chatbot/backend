@@ -48,7 +48,7 @@ LLM_API_KEY=ollama
    .\.venv\Scripts\Activate.ps1
    python -X utf8 -m uvicorn app.main:app --port 8000
    ```
-   http://localhost:8000/health 에서 확인해요.
+   http://localhost:8000/health 에서 확인해요. (`.env`에 `HEALTH_DETAIL=true`가 있어야 아래 항목이 보여요. 없으면 `{"ok": true}`만 나와요)
    - `db.ok: true`, `employees: 800` → DB 연결됨
    - `llm: qwen3.5:4b` → 실제 모델 사용 (`fake`면 가짜 LLM)
    - `search: keyword` 또는 `hybrid` → 검색 방식
