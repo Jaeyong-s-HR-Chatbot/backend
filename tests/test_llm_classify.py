@@ -320,3 +320,71 @@ def test_pipeline_routes_llm_no_question(monkeypatch):
 ])
 def test_other_id_self_introduction_is_no_question(question, expected):
     assert nodes._classify_rule(_state(question))["intent"] == expected
+
+
+def test_vllm_request_uses_openai_route_schema_and_key(monkeypatch):
+    captured = {}
+    raw = _response()
+
+    def fake_post(url, **kwargs):
+        captured.update(url=url, **kwargs)
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"message": {"content": raw}}]},
+        )
+
+    monkeypatch.setattr(llm_classify.httpx, "post", fake_post)
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://127.0.0.1:8000/v1")
+    monkeypatch.setattr(config, "LLM_API_KEY", "test-key")
+    monkeypatch.setattr(config, "CLASSIFY_MODEL", "qwen3.5-27b-fp8")
+
+    result = llm_classify.classify("마스킹된 질문", date(2026, 11, 15))
+
+    assert result["intent"] == "rule"
+    assert captured["url"] == "http://127.0.0.1:8000/v1/chat/completions"
+    body = captured["json"]
+    assert body["response_format"]["json_schema"]["schema"] == llm_classify.OUTPUT_SCHEMA
+    assert body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert body["temperature"] == 0
+    assert body["max_tokens"] == llm_classify.OUTPUT_LIMIT
+    assert "format" not in body and "options" not in body
+    assert captured["headers"] == {"Authorization": "Bearer test-key"}
+    assert llm_classify.is_local()
+
+
+def test_vllm_without_key_sends_no_auth_header(monkeypatch):
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured.update(url=url, **kwargs)
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"message": {"content": "{}"}}]},
+        )
+
+    monkeypatch.setattr(llm_classify.httpx, "post", fake_post)
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://127.0.0.1:8000")
+    monkeypatch.setattr(config, "LLM_API_KEY", "EMPTY")
+
+    llm_classify.chat_json("s", "u", {}, 16)
+
+    assert captured["url"] == "http://127.0.0.1:8000/v1/chat/completions"
+    assert captured["headers"] == {}
+
+
+def test_llm_failure_is_logged_without_question(monkeypatch, caplog):
+    import httpx
+
+    def fake_post(url, **kwargs):
+        request = httpx.Request("POST", url)
+        raise httpx.HTTPStatusError("not found", request=request, response=httpx.Response(404, request=request))
+
+    monkeypatch.setattr(llm_classify.httpx, "post", fake_post)
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://127.0.0.1:8000/v1")
+
+    with caplog.at_level("WARNING", logger="hr_chat"):
+        assert llm_classify.classify("올해 연차 몇 개야?", date(2026, 11, 15)) is None
+
+    assert "분류 LLM 호출 실패" in caplog.text
+    assert "HTTP 404" in caplog.text
+    assert "연차" not in caplog.text
