@@ -354,3 +354,29 @@ def test_missing_embedding_model_warns_and_falls_back(monkeypatch, caplog):
         assert "키워드 검색" in caplog.text
     finally:
         embedding.model.cache_clear()
+
+
+def test_conf_answer_prompt_adds_meeting_record_rules():
+    rule_only = nodes._system_prompt({"question": "연차 며칠?"})
+    conf = nodes._system_prompt({"question": "합의 사항?", "conf_hidden": []})
+    assert rule_only == nodes.SYSTEM_PROMPT
+    assert conf.startswith(nodes.SYSTEM_PROMPT)
+    assert "열람 가능한 회의 기록에서는 확인되지 않아요" in conf
+    assert "마크다운" in conf and "단정하지 말고" in conf
+    assert "표현 그대로" in conf
+
+
+def test_conf_answer_sends_meeting_rules_to_llm(monkeypatch):
+    sent = {}
+
+    def fake_post(url, **kwargs):
+        sent.update(kwargs["json"])
+        return SimpleNamespace(raise_for_status=lambda: None,
+                               json=lambda: {"message": {"content": "답"}, "done_reason": "stop"})
+
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setattr(nodes.httpx, "post", fake_post)
+    nodes._llm_answer({"masked_question": "합의 사항?", "chunks": [], "conf_hidden": [("가상비밀", "[가림]")]})
+    assert "회의 기록 답변 규칙" in sent["messages"][0]["content"]
+    nodes._llm_answer({"masked_question": "연차 며칠?", "chunks": []})
+    assert "회의 기록 답변 규칙" not in sent["messages"][0]["content"]

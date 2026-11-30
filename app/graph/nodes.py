@@ -598,6 +598,21 @@ SYSTEM_PROMPT = """당신은 누리철도㈜ 인사(HR) 안내 챗봇입니다. 
 8. 근거에 [예시 설명]이 있으면 그 금액 산출 결과를 답변의 기준으로 따르세요.
 9. 한국어로 간결하게 쓰고, 숫자(일수·금액·비율)는 근거·조회 결과와 똑같이 쓰세요. 조문 번호는 답 끝에 괄호로 적으세요."""
 
+# 기밀문서(회의록·녹취록) 답변에만 덧붙이는 규칙. 일반 규정 답변(SYSTEM_PROMPT)은 그대로 둬요
+CONF_RULES = """
+[회의 기록 답변 규칙] 이번 [근거]에는 회의록·녹취록이 들어 있어요. 위 규칙보다 아래를 먼저 지키세요.
+A. 질문에 대한 내용이 회의 기록 근거에 없으면 "열람 가능한 회의 기록에서는 확인되지 않아요."라고 답하세요. 이때 "규정에서 확인되지 않아요. 인사팀에 확인해 주세요."는 쓰지 마세요. (규정 조문 근거로 답하는 부분은 위 규칙 그대로예요)
+B. [가림]·[이름]·[부서]·[식별정보]로 가려진 부분은 추측하거나 되살리지 마세요. 가려진 사람이 누구인지, 가려진 숫자가 얼마인지 짐작해서 쓰지 마세요.
+C. 근거에 없는 숫자·한도·사람·찬반을 묻는 질문에는 "예", "아니요"로 단정하지 말고 "열람 가능한 회의 기록에서는 확인할 수 없어요."라고 답하세요. 근거에 직접 적힌 사실만 "예", "아니요"로 답하세요.
+D. 굵은 글씨(**), 기울임(*), 제목(#) 같은 마크다운 기호를 쓰지 마세요. 목록이 필요하면 "1." "2."처럼 숫자만 쓰세요.
+E. 출처는 답 끝에 괄호로 회의 이름만 적으세요.
+F. 금액·인원·기간 같은 숫자는 근거에 적힌 표현 그대로 쓰세요. 한글로 적힌 숫자를 아라비아 숫자로 바꾸지 마세요."""
+
+
+def _system_prompt(s: HRState) -> str:
+    """기밀문서 답변(conf_chat이 conf_hidden을 넣어 부름)이면 회의 기록 규칙을 덧붙여요"""
+    return SYSTEM_PROMPT + CONF_RULES if s.get("conf_hidden") is not None else SYSTEM_PROMPT
+
 
 def _won(n):
     return f"{int(n):,}원"
@@ -686,7 +701,7 @@ def _llm_answer(s: HRState) -> str:
             json={
                 "model": config.LLM_MODEL,
                 "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": _system_prompt(s)},
                     {"role": "user", "content": user_prompt},
                 ],
                 "stream": False,
@@ -715,7 +730,7 @@ def _llm_answer(s: HRState) -> str:
                      temperature=0, timeout=config.LLM_TIMEOUT, max_retries=1,
                      max_tokens=config.LLM_MAX_TOKENS)
     prompt = ChatPromptTemplate.from_messages([
-        ("system", SYSTEM_PROMPT),
+        ("system", _system_prompt(s)),
         ("human", "{user_prompt}"),
     ])
     msg = (prompt | llm).invoke({"user_prompt": user_prompt})
