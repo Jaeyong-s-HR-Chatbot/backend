@@ -156,14 +156,24 @@ def _cache_path(question: str, today: date, model: str, cache_dir: Path) -> Path
     return cache_dir / (hashlib.sha256(identity.encode("utf-8")).hexdigest() + ".json")
 
 
+def _uses_ollama() -> bool:
+    """Ollama(포트 11434)면 고유 주소 /api/chat, 그 밖(vLLM 등 OpenAI 호환 서버)은 /v1/chat/completions"""
+    return urlsplit(config.LLM_BASE_URL or "http://localhost:11434").port == 11434
+
+
 def _chat_url() -> str:
     configured = config.LLM_BASE_URL or "http://localhost:11434"
     parts = urlsplit(configured)
     path = parts.path.rstrip("/")
-    if path.endswith("/v1"):
-        path = path[:-3]
-    if not path.endswith("/api/chat"):
-        path += "/api/chat"
+    if _uses_ollama():
+        if path.endswith("/v1"):
+            path = path[:-3]
+        if not path.endswith("/api/chat"):
+            path += "/api/chat"
+    elif not path.endswith("/chat/completions"):
+        if not path.endswith("/v1"):
+            path += "/v1"
+        path += "/chat/completions"
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
@@ -179,25 +189,51 @@ def is_local() -> bool:
 
 
 def chat_json(system: str, user: str, schema: dict, num_predict: int = 256, num_ctx: int | None = None) -> str:
-    """Ollama /api/chat에 JSON 스키마를 지정해 묻고 응답 글자를 돌려줘요. 실패하면 httpx 오류 등을 그대로 올려요.
-    num_ctx: 프롬프트가 길 때 context 길이 (Ollama 기본값을 넘으면 앞부분이 말없이 잘려요)"""
-    options = {"temperature": 0, "num_predict": num_predict, **({"num_ctx": num_ctx} if num_ctx else {})}
-    response = httpx.post(
-        _chat_url(),
-        json={
-            "model": config.CLASSIFY_MODEL,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "format": schema,
-            "stream": False,
-            "think": False,
-            "options": options,
-        },
-        timeout=config.CLASSIFY_TIMEOUT,
-    )
-    response.raise_for_status()
-    content = response.json()["message"]["content"]
+    """LLM에 JSON 스키마를 지정해 묻고 응답 글자를 돌려줘요. 실패하면 경고 로그를 남기고 httpx 오류 등을 그대로 올려요.
+    Ollama면 /api/chat(format·think), vLLM 등 OpenAI 호환 서버면 /v1/chat/completions(response_format·생각 끔)로 보내요.
+    num_ctx: 프롬프트가 길 때 context 길이 (Ollama만. 기본값을 넘으면 앞부분이 말없이 잘려요. vLLM은 서버 --max-model-len)"""
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    try:
+        if _uses_ollama():
+            options = {"temperature": 0, "num_predict": num_predict, **({"num_ctx": num_ctx} if num_ctx else {})}
+            response = httpx.post(
+                _chat_url(),
+                json={
+                    "model": config.CLASSIFY_MODEL,
+                    "messages": messages,
+                    "format": schema,
+                    "stream": False,
+                    "think": False,
+                    "options": options,
+                },
+                timeout=config.CLASSIFY_TIMEOUT,
+            )
+            response.raise_for_status()
+            content = response.json()["message"]["content"]
+        else:
+            key = config.LLM_API_KEY
+            response = httpx.post(
+                _chat_url(),
+                json={
+                    "model": config.CLASSIFY_MODEL,
+                    "messages": messages,
+                    "temperature": 0,
+                    "max_tokens": num_predict,
+                    "response_format": {"type": "json_schema", "json_schema": {"name": "result", "schema": schema}},
+                    "chat_template_kwargs": {"enable_thinking": False},
+                },
+                headers={"Authorization": f"Bearer {key}"} if key and key != "EMPTY" else {},
+                timeout=config.CLASSIFY_TIMEOUT,
+            )
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"]
+    except httpx.HTTPError as exc:
+        # 실패하면 호출한 쪽이 규칙 결과로 넘어가요. 조용히 넘어가면 배포 후에도 못 찾으니 종류만 남겨요 (질문 내용은 남기지 않음)
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        log.warning("분류 LLM 호출 실패: %s%s", type(exc).__name__, f" (HTTP {status})" if status else "")
+        raise
     if not isinstance(content, str):
-        raise TypeError("Ollama response content is not text")
+        raise TypeError("LLM response content is not text")
     return content
 
 
