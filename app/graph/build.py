@@ -145,11 +145,12 @@ def _generate(s: HRState) -> HRState:
     return {**out, **n.normalize_no_evidence({**s, **out})}
 
 
-def run_pipeline(employee_id: str, role: str, question: str, own_name: str = "") -> HRState:
+def run_pipeline(employee_id: str, role: str, question: str, own_name: str = "", dept: str = "") -> HRState:
     s: HRState = {
         "employee_id": employee_id,
         "role": role,
         "own_name": own_name,
+        "dept": dept,
         "question": question,
         "started_at": perf_counter(),
     }

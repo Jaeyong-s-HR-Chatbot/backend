@@ -131,6 +131,8 @@ def search(emp_id, conf_type, question):
             article = "기타"
         chunks.append({"id": chunk_id, "doc_id": doc["doc_id"], "citation": f"{title} · {article}",
                        "text": text, "score": scores[chunk_id], "conf_mode": mode})
+        doc_level = str(doc.get("level") or "")
         references[doc["doc_id"]] = {"doc_id": doc["doc_id"], "title": title,
-                                     "confidential": True, "view": "original" if mode == "full" else "redacted"}
+                                     "confidential": True, "view": "original" if mode == "full" else "redacted",
+                                     "level": int(doc_level[1]) if doc_level in {"L1", "L2", "L3", "L4"} else None}
     return {"authorized": True, "chunks": chunks, "documents": list(references.values()), "hidden": hidden}

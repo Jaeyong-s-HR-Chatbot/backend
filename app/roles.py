@@ -47,6 +47,17 @@ def get_roles(emp_id: str) -> set[str]:
     return result
 
 
+_DUTY_LABEL = {"HR_LABOR": "노사 담당자", "HR_DISCIPLINE": "징계 담당자", "SYS_ADMIN": "시스템 관리자"}
+
+
+def duty_label(roles: set[str]) -> str | None:
+    """화면에 보일 담당 업무. 기밀문서 담당 역할이 없으면 None (프론트가 부서·직급을 보여줘요)"""
+    for role in ("HR_LABOR", "HR_DISCIPLINE", "SYS_ADMIN"):
+        if role in roles:
+            return _DUTY_LABEL[role]
+    return None
+
+
 def clearance(roles: set[str]) -> int:
     """화면 표시용 등급이며, 문서 접근 판정에 사용하지 않아요."""
     return 4 if roles & {"HR_DISCIPLINE", "HR_LABOR"} else 2

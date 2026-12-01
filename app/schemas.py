@@ -26,6 +26,7 @@ class Me(BaseModel):
     role: Literal["employee", "hr_admin"]
     conf_roles: list[str] = Field(default_factory=lambda: ["EMPLOYEE"])
     clearance: int = 2
+    duty: str | None = Field(default=None, description="화면에 보일 담당 업무 (예: 노사 담당자). 없으면 프론트가 부서·직급을 보여줘요")
 
 
 class ChatRequest(BaseModel):
@@ -43,6 +44,7 @@ class DocRef(BaseModel):
     doc_id: str
     title: str
     confidential: bool
+    level: int | None = Field(default=None, description="원문을 다 보려면 필요한 보안등급 1~4")
     view: Literal["original", "redacted"]
 
 
@@ -61,6 +63,12 @@ class FormRef(BaseModel):
     pages: int = 0                  # 서식 보기로 볼 수 있는 쪽 그림 수 (GET /forms/{form_id}/pages/{n}). 0이면 보기 없음
 
 
+class AnswerNote(BaseModel):
+    """답변 아래 배지. personal: 본인 정보 반영, secure: 권한 때문에 뺀 내용 있음"""
+    label: str
+    tone: Literal["personal", "secure"]
+
+
 class ChatResponse(BaseModel):
     answer: str
     citations: list[Citation] = []
@@ -71,3 +79,53 @@ class ChatResponse(BaseModel):
     documents: list[DocRef] = Field(default_factory=list)
     forms: list[FormRef] = Field(default_factory=list, description="(추가) 제출 서식")
     todos: list[str] = Field(default_factory=list, description="(추가) 챙길 일: 제출 서류·기한·결재")
+    notes: list[AnswerNote] = Field(default_factory=list, description="(추가) 답변을 만들 때 쓴 것 표시")
+
+
+# ───────────── 인사팀 챗봇 관리 (/admin) ─────────────
+class ChatLogItem(BaseModel):
+    id: int
+    at: str                          # ISO 8601 (Asia/Seoul)
+    dept: str | None = None          # 질문한 사람의 부서 (사번은 저장하지 않아요)
+    category: str | None = None      # 규정 분야 (인용 조문의 문서 분야)
+    question: str                    # 가려진 질문만
+    refused: bool
+    citations: list[str] = []
+    flagged: bool = False
+
+
+class ChatLogPage(BaseModel):
+    items: list[ChatLogItem]
+    total: int
+    categories: list[str]
+
+
+class CategoryCount(BaseModel):
+    label: str
+    n: int
+
+
+class ChatLogStats(BaseModel):
+    today: int
+    yesterday: int
+    thisWeek: int
+    refusedRate: float               # 이번 주 근거 없음 비율 (0~1)
+    refusedThisWeek: int
+    flagged: int                     # 규정 보완 요청 표시한 질문 수 (전체)
+    categoriesThisWeek: list[CategoryCount]
+
+
+class FlagResult(BaseModel):
+    id: int
+    flagged: bool
+
+
+class Regulation(BaseModel):
+    id: str
+    name: str
+    tier: str
+    category: str
+    effective: str
+    chunks: int
+    searchable: int
+    file: str
