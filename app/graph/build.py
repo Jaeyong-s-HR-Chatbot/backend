@@ -5,8 +5,8 @@
 
 직원(employee)
 guard → classify ─┬─ rule ──────────────→ retrieve → calc → generate → verify ─┬─ 통과 → attach_docs → log
-                  ├─ lookup ─→ lookup ─────────────────────→ generate          ├─ 근거 부족 → 다시 검색 (1회)
-                  ├─ both ──→ lookup → retrieve                                 └─ 그래도 실패 → refuse → log
+                  ├─ lookup ─→ lookup ─────────────────────→ generate          │
+                  ├─ both ──→ lookup → retrieve                                 └─ 근거 부족 → refuse → log
                   ├─ sensitive ─→ retrieve → calc → generate → verify → + 상담 창구 안내 → log
                   │                 └ 근거를 못 찾으면 상담 창구 안내만
                   ├─ out_of_scope (인사 규정과 무관) → 안내 → log
@@ -69,13 +69,6 @@ def route_after_generate(s: HRState) -> str:
     return "search_done" if s.get("kind") == "refused" else "verify"
 
 
-def route_after_verify(s: HRState) -> str:
-    """검색 → 계산 → 생성 → 검증을 처음 1번 + 재검색 MAX_RETRIES번"""
-    if s.get("verified") or s.get("search_rounds", 0) > n.MAX_RETRIES:
-        return "search_done"
-    return "retrieve"
-
-
 def route_search_done(s: HRState) -> str:
     return "finish_sensitive" if s["intent"] == "sensitive" else "admin_fallback"
 
@@ -85,10 +78,6 @@ def route_need_refuse(s: HRState) -> str:
 
 
 # ───────────── 이 파일에만 있는 작은 노드 ─────────────
-def _retrieve(s: HRState) -> HRState:
-    return {**n.retrieve(s), "search_rounds": s.get("search_rounds", 0) + 1}
-
-
 def _admin_fallback(s: HRState) -> HRState:
     if not s.get("verified") and s.get("admin_result") is not None:
         # 인사팀: 맞는 규정을 못 찾았어도 집계 표는 돌려줌 (단순 현황 질문은 원래 규정이 필요 없어요)
@@ -111,7 +100,7 @@ def graph():
     g.add_node("admin_lookup", lambda s: n.admin_lookup(s))
     g.add_node("answer_direct", lambda s: n.generate(s))      # 조회·집계만으로 답 (검색 없음)
     g.add_node("verify_direct", lambda s: n.verify(s))
-    g.add_node("retrieve", _retrieve)
+    g.add_node("retrieve", lambda s: n.retrieve(s))
     g.add_node("calc", lambda s: n.calc(s))
     g.add_node("generate", _generate)                         # 생성 + 근거 없음 답변 정리
     g.add_node("verify", lambda s: n.verify(s))
@@ -139,7 +128,7 @@ def graph():
     g.add_edge("retrieve", "calc")
     g.add_edge("calc", "generate")
     g.add_conditional_edges("generate", route_after_generate, ["search_done", "verify"])
-    g.add_conditional_edges("verify", route_after_verify, ["search_done", "retrieve"])
+    g.add_edge("verify", "search_done")
     g.add_conditional_edges("search_done", route_search_done, ["finish_sensitive", "admin_fallback"])
     g.add_conditional_edges("admin_fallback", route_need_refuse, ["refuse", "attach_docs"])
 

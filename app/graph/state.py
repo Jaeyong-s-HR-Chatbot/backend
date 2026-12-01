@@ -44,12 +44,10 @@ class HRState(TypedDict, total=False):
     # lookup / retrieve / calc
     lookup: dict               # 본인 조회 결과
     tools_used: list[str]      # 사용한 조회 도구 이름 (값은 로그에 남기지 않음)
-    search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임, 재검색 때 다시 씀)
+    search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임)
     chunks: list[Chunk]        # 검색된 근거 조문
     forms: list[dict]          # retrieve가 적어 둠: 검색된 조문에 연결된 별지 서식 후보 (attach_docs가 다시 씀)
     calc: dict                 # 계산 결과
-    retries: int               # 재검색 횟수 (최대 1)
-    search_rounds: int         # 검색 → 생성 → 검증을 돈 횟수 (그래프의 재검색 고리 종료 조건)
     # generate / verify
     answer: str
     answer_masked: str | None

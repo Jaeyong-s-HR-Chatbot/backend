@@ -24,5 +24,5 @@ def test_ollama_answer_gets_six_chunks_and_num_ctx(monkeypatch):
     chunks = [{"id": f"r01:제{i}조", "citation": f"취업규칙 제{i}조", "text": f"본문 {i}", "score": 0.9} for i in range(1, 11)]
     assert nodes._llm_answer({"question": "연차 며칠이야?", "chunks": chunks}) == "답"
     user = sent["messages"][1]["content"]
-    assert "[취업규칙 제6조]" in user and "[취업규칙 제7조]" not in user      # 연결 자리(6번째)까지, 재검색 10개면 앞 6개
+    assert "[취업규칙 제6조]" in user and "[취업규칙 제7조]" not in user      # 연결 자리(6번째)까지
     assert sent["options"]["num_ctx"] == config.LLM_NUM_CTX >= 16384

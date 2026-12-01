@@ -490,9 +490,9 @@ def engine() -> ArticleSearch | None:
         return None
 
 
-def search(query: str, k: int = K_CONTEXT, wide: bool = False, terms: list[str] | None = None) -> list[dict] | None:
-    """None이면 쓸 수 없음 (retriever가 기본 검색으로 넘어감). wide(재검색)면 조 10개"""
+def search(query: str, k: int = K_CONTEXT, terms: list[str] | None = None) -> list[dict] | None:
+    """None이면 쓸 수 없음 (retriever가 기본 검색으로 넘어감)"""
     eng = engine()
     if eng is None:
         return None
-    return eng.search(query, k * 2 if wide else k, terms)
+    return eng.search(query, k, terms)

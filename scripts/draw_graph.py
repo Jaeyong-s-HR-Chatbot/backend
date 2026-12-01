@@ -19,7 +19,6 @@ HEAD = """# 파이프라인 그래프 (LangGraph)
 - 실선: 항상 가는 간선 / 점선: 분기 함수가 고르는 조건부 간선
 - `retrieve`가 검색 조문에 연결된 별지 서식을 `state["forms"]`에 적고, 마지막 `attach_docs`가 그중 답변이 인용한 조문의
   서식만 골라 `attachments`·`checklist`로 내보내요
-- 재검색: `verify` → `retrieve` (처음 1번 + 재검색 1번, `search_rounds`로 끝냄)
 
 """
 

@@ -223,12 +223,12 @@ def test_shared_appendix_score_goes_to_best_body_article():
 def test_retriever_uses_article_search(monkeypatch):
     monkeypatch.setattr(config, "SEARCH_MODE", "article")
     got = {}
-    def fake(query, k, wide, terms):
-        got.update(query=query, k=k, wide=wide, terms=terms)
+    def fake(query, k, terms):
+        got.update(query=query, k=k, terms=terms)
         return [{"id": "r03:제23조", "citation": "x", "revised": "", "text": "t", "score": 0.9}]
     monkeypatch.setattr(A, "search", fake)
-    hits = retriever.search("연차 며칠?", k=5, wide=True, terms=["연차휴가"])
-    assert hits[0]["id"] == "r03:제23조" and got == {"query": "연차 며칠?", "k": 5, "wide": True, "terms": ["연차휴가"]}
+    hits = retriever.search("연차 며칠?", k=5, terms=["연차휴가"])
+    assert hits[0]["id"] == "r03:제23조" and got == {"query": "연차 며칠?", "k": 5, "terms": ["연차휴가"]}
 
 
 def test_retriever_falls_back_when_article_search_unavailable(monkeypatch):
@@ -264,6 +264,6 @@ def test_verify_uses_article_threshold_for_rerank_scores(kind, score, ok):
     from app.graph import nodes
     chunk = {"id": "r03:제23조", "citation": "x", "revised": "", "text": "t", "score": score,
              **({"score_kind": kind} if kind else {})}
-    out = nodes.verify({"intent": "rule", "chunks": [chunk], "answer": "답", "retries": 0})
+    out = nodes.verify({"intent": "rule", "chunks": [chunk], "answer": "답"})
     assert out["verified"] is ok
     assert nodes.VERIFY_MIN_SCORE_ARTICLE == config.VERIFY_MIN_SCORE_ARTICLE == 0.1

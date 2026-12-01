@@ -23,7 +23,7 @@ from .state import HRState
 
 log = logging.getLogger("hr_chat")
 
-VERIFY_MIN_SCORE = config.VERIFY_MIN_SCORE   # 근거 점수가 이보다 낮으면 재검색 → 그래도 낮으면 거절
+VERIFY_MIN_SCORE = config.VERIFY_MIN_SCORE   # 근거 점수가 이보다 낮으면 거절
 VERIFY_MIN_SCORE_ARTICLE = config.VERIFY_MIN_SCORE_ARTICLE   # article 검색(리랭커 점수)일 때 기준
 
 
@@ -32,7 +32,6 @@ def _min_score(chunks: list) -> float:
     return VERIFY_MIN_SCORE_ARTICLE if chunks and chunks[0].get("score_kind") == "rerank" else VERIFY_MIN_SCORE
 
 
-MAX_RETRIES = 1
 LOOKUP_ANSWER_LOG_PLACEHOLDER = "[본인 조회 답변 · 내용 미저장]"
 ADMIN_ANSWER_LOG_PLACEHOLDER = "[인사팀 집계 답변 · 내용 미저장]"
 SENSITIVE_PSEUDO_LOG_PLACEHOLDER = "[민감 주제 · 가명 미저장]"
@@ -45,7 +44,6 @@ def guard(s: HRState) -> HRState:
         "masked_question": result.text,
         "pii_found": result.found,
         "has_other_emp_id": result.found.get("사번", 0) > 0,
-        "retries": 0,
     }
 
 
@@ -339,14 +337,10 @@ def _admin_table(r: dict, max_rows: int = 10) -> str:
 # ───────────── retrieve: 규정 검색 ─────────────
 def retrieve(s: HRState) -> HRState:
     """TODO 교체: 이재용 님 리트리버 (BGE-M3 + BM25 → RRF → bge-reranker-v2-m3)"""
-    wide = s.get("retries", 0) > 0
     query = f"{question_text(s)} {s['search_hint']}" if s.get("search_hint") else question_text(s)
-    # 임직원 질문만 검색어 보강 LLM (골든셋으로 잰 범위). 재검색이면 처음 받은 용어를 다시 써요
-    if "search_terms" in s:
-        terms = s["search_terms"]
-    else:
-        terms = search_terms.terms(question_text(s)) if s.get("role") != "hr_admin" else []
-    chunks = retriever.search(query, k=5, wide=wide, terms=terms)
+    # 임직원 질문만 검색어 보강 LLM (골든셋으로 잰 범위)
+    terms = search_terms.terms(question_text(s)) if s.get("role") != "hr_admin" else []
+    chunks = retriever.search(query, k=5, terms=terms)
     # 검색한 조문에 연결된 서식을 여기서 state에 적어 두고, 답변이 끝난 뒤 attach_docs가 다시 꺼내 써요
     return {"chunks": chunks, "search_terms": terms, "forms": forms.forms_for(chunks)}
 
@@ -664,7 +658,7 @@ def _clean(text: str) -> str:
 
 
 ADMIN_PROMPT_ROWS = 30   # 집계 표를 LLM에 넘길 최대 행 수 (전체 표는 답변 뒤에 코드가 붙임)
-PROMPT_CHUNKS = 6        # 답변 프롬프트에 넣는 근거 수: article 검색 5자리 + 연결 자리 1 (재검색 결과도 앞 6개만)
+PROMPT_CHUNKS = 6        # 답변 프롬프트에 넣는 근거 수: article 검색 5자리 + 연결 자리 1
 
 
 def _prompt_lookup(s: HRState) -> dict:
@@ -793,17 +787,11 @@ def verify(s: HRState) -> HRState:
         return {"verified": bool(s.get("lookup")) and bool(s.get("answer"))}
     chunks = s.get("chunks", [])
     if s.get("admin_result") is not None:
-        # 인사팀: 집계 표가 답이라 재검색하지 않아요. 맞는 규정(점수 기준 이상)이 없으면 근거 표시만 비워요
+        # 인사팀: 집계 표가 답이라 통과. 맞는 규정(점수 기준 이상)이 없으면 근거 표시만 비워요
         rule_ok = bool(chunks) and chunks[0]["score"] >= _min_score(chunks)
         return {"verified": bool(s.get("answer")), **({} if rule_ok else {"chunks": []})}
     ok = bool(chunks) and chunks[0]["score"] >= _min_score(chunks) and bool(s.get("answer"))
-    return {"verified": ok, "retries": s.get("retries", 0) + (0 if ok else 1)}
-
-
-def route_after_verify(s: HRState) -> str:
-    if s.get("verified"):
-        return "log"
-    return "retrieve" if s.get("retries", 0) <= MAX_RETRIES else "refuse"
+    return {"verified": ok}
 
 
 # ───────────── refuse / sensitive ─────────────

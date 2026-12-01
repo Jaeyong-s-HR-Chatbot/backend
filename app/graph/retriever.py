@@ -192,16 +192,15 @@ def mode() -> str:
     return m
 
 
-def search(query: str, k: int = 5, wide: bool = False, terms: list[str] | None = None) -> list[dict]:
+def search(query: str, k: int = 5, terms: list[str] | None = None) -> list[dict]:
     """terms: 검색어 보강 LLM이 고른 규정 용어. 키워드(BM25) 검색어에만 덧붙이고 벡터 검색어는 질문 그대로"""
     if config.SEARCH_MODE == "article":                         # 조 검색 → 항 리랭크 (graph/article_search.py)
         from . import article_search
-        hits = article_search.search(query, k, wide, terms)
+        hits = article_search.search(query, k, terms)
         if hits is not None:                                    # None: DB·모델을 못 올림 → 아래 기본 검색
             return hits
     if config.SEARCH_MODE == "rag" and _rag() is not None:      # 질의 재작성·검색·(선택)재정렬을 rag 패키지가 함
-        return _rag()(query, k, wide)                           # (rag 패키지는 terms를 받지 않아요)
-    k = k * 2 if wide else k
+        return _rag()(query, k)                           # (rag 패키지는 terms를 받지 않아요)
     # 내장 예시: DB도 청크 파일도 없을 때만 사용
     if not _chunks():
         hits = [{**{x: c[x] for x in ("id", "citation", "revised", "text", "canned", "rates") if x in c}, "score": 1.0}

@@ -149,8 +149,8 @@ def test_request_failure_gives_empty(monkeypatch, llm_on):
 def _capture_search(monkeypatch):
     seen = []
 
-    def fake_search(query, k=5, wide=False, terms=None):
-        seen.append({"query": query, "wide": wide, "terms": terms})
+    def fake_search(query, k=5, terms=None):
+        seen.append({"query": query, "terms": terms})
         return []
     monkeypatch.setattr(nodes.retriever, "search", fake_search)
     return seen
@@ -164,8 +164,7 @@ def test_retrieve_employee_gets_terms_once(monkeypatch):
     out = nodes.retrieve(s)
     assert out["search_terms"] == ["숙박비"] and seen[-1]["terms"] == ["숙박비"]
     assert seen[-1]["query"] == "출장 가면 방 같이 써?"                 # 질문은 그대로, 용어는 따로 넘김
-    nodes.retrieve({**s, **out, "retries": 1})                         # 재검색: 다시 안 부르고 같은 용어
-    assert len(asked) == 1 and seen[-1] == {"query": "출장 가면 방 같이 써?", "wide": True, "terms": ["숙박비"]}
+    assert len(asked) == 1
 
 
 def test_retrieve_admin_skips_terms(monkeypatch):

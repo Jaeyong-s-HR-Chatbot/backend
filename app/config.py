@@ -92,7 +92,7 @@ RETRIEVER_CACHE_DIR = _get("RETRIEVER_CACHE_DIR") or str(Path(__file__).resolve(
 NLI_ENABLED = _get("NLI_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
 NLI_MODEL_DIR = _get("NLI_MODEL_DIR")
 
-# 근거 검증: 검색 1위 점수가 이보다 낮으면 다시 검색하고, 그래도 낮으면 거절
+# 근거 검증: 검색 1위 점수가 이보다 낮으면 거절
 VERIFY_MIN_SCORE = float(_get("VERIFY_MIN_SCORE", "0.3"))
 # SEARCH_MODE=article 결과(점수 = 리랭커 0~1)에 쓰는 기준. 0.3이면 정답 있는 문항 25%가 걸려서 따로 둠
 #   (RAG colab/final_fp8_eval.ipynb 11/29: 0.1 → 정답 있는 문항 94.8% 통과, 정답 맞힌 문항 96%. 정답 없는 문항은 잘 안 걸러짐)

@@ -127,16 +127,15 @@ def test_attach_docs_skips_refused_and_sensitive():
 
 def test_graph_reuses_forms_written_by_retrieve(monkeypatch):
     """retrieve가 state에 적은 forms를 attach_docs가 다시 꺼내 쓰는지 (LangGraph 전체 실행)"""
-    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, wide=False, terms=None: [dict(C15)])
+    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, terms=None: [dict(C15)])
     s = run_pipeline("E1584", "employee", "병가 쓰려면 어떻게 신청해요?")
     assert s["forms"][0]["form_id"] == "r03:별지 1"
     assert [f["form_id"] for f in s["attachments"]] == ["r03:별지 1"]
     assert s["checklist"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
-    assert s["search_rounds"] == 1
 
 
 def test_chat_api_returns_forms_and_checklist(monkeypatch):
-    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, wide=False, terms=None: [dict(C15)])
+    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, terms=None: [dict(C15)])
     c = TestClient(app)
     tok = c.post("/auth/login", json={"username": "E1584", "password": "Test1234!"}).json()["access_token"]
     r = c.post("/chat", json={"message": "병가 쓰려면 어떻게 신청해요?"}, headers={"Authorization": f"Bearer {tok}"}).json()
@@ -147,7 +146,7 @@ def test_chat_api_returns_forms_and_checklist(monkeypatch):
 
 
 def test_chat_api_no_forms_when_refused(monkeypatch):
-    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, wide=False, terms=None: [])
+    monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, terms=None: [])
     c = TestClient(app)
     tok = c.post("/auth/login", json={"username": "E1584", "password": "Test1234!"}).json()["access_token"]
     r = c.post("/chat", json={"message": "병가 쓰려면 어떻게 신청해요?"}, headers={"Authorization": f"Bearer {tok}"}).json()
