@@ -74,6 +74,8 @@ class ChatResponse(BaseModel):
     citations: list[Citation] = []
     refused: bool = False
     kind: Literal["answer", "refused", "sensitive"] = "answer"
+    refusal: Literal["no_access"] | None = Field(
+        default=None, description="(추가) 거절 이유. no_access면 권한 때문에 막힌 것이라 '근거 없음' 표시를 띄우지 않아요")
     thread_id: str | None = None
     pii_notice: str | None = None
     documents: list[DocRef] = Field(default_factory=list)

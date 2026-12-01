@@ -138,6 +138,7 @@ def test_discipline_denies_other_people(setup, caplog, emp):
     state = run_pipeline(emp, "employee", "3차 징계위원회 결과가 뭐였어?")
     assert state["kind"] == "refused" and state["answer"] == conf_chat.NO_ACCESS
     assert state["documents"] == [] and state["chunks"] == []
+    assert state["refusal"] == "no_access"
     assert "감봉" not in state["answer"] and "감봉" not in caplog.text
 
 
@@ -282,6 +283,7 @@ def test_mixed_question_sends_both_evidence_types(setup, monkeypatch):
 def test_no_matching_period_is_not_access_denied(setup):
     state = run_pipeline("E1686", "employee", "99차 징계위원회 결과가 뭐였어?")
     assert state["answer"] == conf_chat.NO_EVIDENCE
+    assert "refusal" not in state
 
 
 def test_hidden_material_removed_from_all_prompt_chunks(setup, monkeypatch):

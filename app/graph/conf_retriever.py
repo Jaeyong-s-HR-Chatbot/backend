@@ -22,7 +22,21 @@ def _tokens(question):
     return list(dict.fromkeys(word for word in words if len(word) >= 2 and word not in STOP))
 
 
+def _month_match(question, doc):
+    """질문에 "8월"처럼 달이 있으면 그 달에 열린 회의 문서만 남겨요."""
+    month = re.search(r"(?<!\d)(1[0-2]|[1-9])\s*월", question)
+    if not month:
+        return True
+    issued = doc.get("issued_at")
+    if issued is not None and hasattr(issued, "month"):
+        return issued.month == int(month.group(1))
+    # 날짜가 없는 문서는 제목의 "N월"로 맞춰요
+    return bool(re.search(rf"(?<!\d){month.group(1)}\s*월", doc.get("title") or ""))
+
+
 def _period_match(question, doc):
+    if not _month_match(question, doc):
+        return False
     quarter = re.search(r"([1-4])\s*분기", question)
     meeting = re.search(r"([1-9]\d*)\s*차", question)
     if quarter and doc["category"] == "노사":
@@ -87,7 +101,7 @@ def search(emp_id, conf_type, question):
         conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         docs = conn.execute(
             """SELECT doc_id, title, confidential, category, doc_kind, level, allowed_roles,
-                      subject_emp_id, participants, nli_status
+                      subject_emp_id, participants, nli_status, issued_at
                FROM conf.documents WHERE category = %s AND status = 'ready'""",
             (CATEGORIES[conf_type],),
         ).fetchall()
