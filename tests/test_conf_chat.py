@@ -77,6 +77,24 @@ def setup(monkeypatch):
                 return Rows([])
             if "FROM conf.documents WHERE" in sql:
                 return Rows([d for d in docs if d["category"] == params[0]])
+            if "AS hit" in sql:
+                full, masked, subject, allowed, hits = params
+                eligible = [
+                    s for s in segments
+                    if s["doc_id"] in full
+                    or (s["doc_id"] in masked and not s["review_required"])
+                    or (s["doc_id"] in subject and s["article"] in allowed)
+                ]
+                kinds = {d["doc_id"]: d["doc_kind"] for d in docs}
+                by_id = {s["chunk_id"]: s for s in segments}
+                found = []
+                for hit in hits:
+                    h = by_id[hit]
+                    if kinds.get(h["doc_id"]) != "녹취록" or "seq" not in h:
+                        continue
+                    found.extend({"hit": hit, "chunk_id": s["chunk_id"], "seq": s["seq"]} for s in eligible
+                                 if s["doc_id"] == h["doc_id"] and "seq" in s and abs(s["seq"] - h["seq"]) <= 1)
+                return Rows(found)
             if "FROM conf.chunks_masked m" in sql or "FROM conf.segments s" in sql:
                 full, masked, subject, allowed = params[:4]
                 eligible = [
@@ -380,3 +398,41 @@ def test_conf_answer_sends_meeting_rules_to_llm(monkeypatch):
     assert "회의 기록 답변 규칙" in sent["messages"][0]["content"]
     nodes._llm_answer({"masked_question": "연차 며칠?", "chunks": []})
     assert "회의 기록 답변 규칙" not in sent["messages"][0]["content"]
+
+
+def _utterance(doc_id, seq, text, reviewed=False):
+    item = segment(doc_id, f"발언{seq}", text)
+    item.update({"chunk_id": f"{doc_id}-{seq:04d}", "chunk_type": "발언", "article": "발언",
+                 "seq": seq, "review_required": reviewed})
+    return item
+
+
+def test_transcript_neighbors_follow_access_rules(setup):
+    docs, segments = setup
+    doc_id = "labor-2026-q4-transcript"
+    docs[:] = [doc for doc in docs if doc["doc_id"] == doc_id]
+    segments[:] = [
+        _utterance(doc_id, 1, "회사 공식 입장은 가상충원 협의입니다"),
+        _utterance(doc_id, 2, "내부적으로 여섯 명까지 가능합니다", reviewed=True),
+        _utterance(doc_id, 3, "다음 안건으로 넘어가겠습니다"),
+        _utterance(doc_id, 9, "멀리 떨어진 발언입니다"),
+    ]
+    full = conf_retriever.search("E1707", conf_doc.LABOR_MINUTES, "4분기 가상충원")
+    assert [chunk["id"] for chunk in full["chunks"]] == [f"{doc_id}-0001", f"{doc_id}-0002"]
+    assert "여섯 명" in full["chunks"][1]["text"]
+    assert full["chunks"][1]["score"] == full["chunks"][0]["score"]
+
+    masked = conf_retriever.search("E1422", conf_doc.LABOR_MINUTES, "4분기 가상충원")
+    assert [chunk["id"] for chunk in masked["chunks"]] == [f"{doc_id}-0001"]
+    assert "여섯 명" not in json.dumps(masked, ensure_ascii=False)
+
+
+def test_minutes_hits_get_no_neighbors(setup):
+    docs, segments = setup
+    doc_id = "labor-2026-q4-minutes"
+    docs[:] = [doc for doc in docs if doc["doc_id"] == doc_id]
+    first = _utterance(doc_id, 1, "가상의결 내용")
+    second = _utterance(doc_id, 2, "옆 항목 내용")
+    segments[:] = [first, second]
+    result = conf_retriever.search("E1707", conf_doc.LABOR_MINUTES, "4분기 가상의결")
+    assert [chunk["id"] for chunk in result["chunks"]] == [first["chunk_id"]]

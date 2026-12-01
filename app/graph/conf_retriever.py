@@ -27,6 +27,9 @@ def _period_match(question, doc):
     meeting = re.search(r"([1-9]\d*)\s*차", question)
     if quarter and doc["category"] == "노사":
         return f"q{quarter.group(1)}" in doc["doc_id"].lower()
+    if meeting and doc["category"] == "노사":
+        # 노사 문서 ID에는 회차가 없어서(q2 등) 제목의 "제N차"로 맞춰요
+        return bool(re.search(rf"제\s*0*{meeting.group(1)}\s*차", doc.get("title") or ""))
     if meeting and doc["category"] == "징계":
         return bool(re.search(rf"(?:^|-)0*{meeting.group(1)}(?:-|$)", doc["doc_id"]))
     return True
@@ -41,6 +44,37 @@ def _rank_keyword(rows, question):
         if matched:
             ranked.append({**row, "score": matched / max(len(tokens), 1)})
     return sorted(ranked, key=lambda row: (-row["score"], row["chunk_id"]))
+
+
+NEIGHBOR_WINDOW = 1  # 녹취록에서 찾은 발언 앞뒤로 함께 볼 발언 수
+
+
+def _with_neighbors(conn, ids, predicate, params, scores):
+    """녹취록에서 찾은 발언의 앞뒤 발언을 같은 권한 조건으로 붙여요.
+
+    뒤에서 고친 말이나 앞 질문에 이어지는 답을 함께 보게 하려는 것이에요.
+    이웃 발언에도 같은 predicate를 다시 걸어서, 가린 사본만 보는 사람에게
+    검토가 필요한 기밀 발언이 새로 열리지 않아요.
+    """
+    rows = conn.execute(
+        f"""SELECT h.chunk_id AS hit, m.chunk_id, m.seq
+            FROM conf.chunks_masked h
+            JOIN conf.documents d ON d.doc_id = h.doc_id AND d.doc_kind = '녹취록'
+            JOIN conf.chunks_masked m ON m.doc_id = h.doc_id AND abs(m.seq - h.seq) <= {int(NEIGHBOR_WINDOW)}
+            WHERE {predicate} AND h.chunk_id = ANY(%s)""", (*params, ids),
+    ).fetchall()
+    around = defaultdict(list)
+    for row in rows:
+        around[row["hit"]].append((row["seq"], row["chunk_id"]))
+    out = []
+    for hit in ids:
+        for _, chunk_id in sorted(around.get(hit) or [(0, hit)]):
+            if chunk_id not in out:
+                out.append(chunk_id)
+                scores[chunk_id] = max(scores[chunk_id], scores[hit])
+        if hit not in out:
+            out.append(hit)
+    return out
 
 
 def search(emp_id, conf_type, question):
@@ -99,6 +133,7 @@ def search(emp_id, conf_type, question):
         ids = sorted(ranking, key=lambda chunk_id: (-ranking[chunk_id], chunk_id))[:5]
         if not ids:
             return {"authorized": True, "chunks": [], "documents": [], "hidden": []}
+        ids = _with_neighbors(conn, ids, predicate, params, scores)
         segments = conn.execute(
             f"""SELECT s.chunk_id, s.doc_id, s.chunk_type, s.article, s.speaker_label,
                        s.text, s.level, s.entities, s.og, s.pos, s.qi, s.sen, s.review_required
