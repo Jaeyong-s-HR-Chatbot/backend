@@ -73,8 +73,11 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
     # 사번은 토큰에서만 가져와요. 질문 글 속 사번은 쓰지 않아요.
     state = run_pipeline(user.employee_id, user.role, body.message, own_name=user.name, dept=user.dept)
     kind = state.get("kind", "answer")
-    citations = [Citation(title=c["citation"], chunk_id=c.get("id"), revised=c.get("revised") or None)
-                 for c in state.get("chunks", [])[:3]] if kind == "answer" else []
+    citations = []
+    if kind == "answer":
+        for c in state.get("chunks", []):       # 같은 이름의 근거는 한 번만, 최대 3개
+            if len(citations) < 3 and all(x.title != c["citation"] for x in citations):
+                citations.append(Citation(title=c["citation"], chunk_id=c.get("id"), revised=c.get("revised") or None))
     return ChatResponse(
         answer=state.get("answer", ""),
         citations=citations,

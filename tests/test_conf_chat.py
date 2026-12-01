@@ -170,6 +170,17 @@ def test_masked_search_filters_review_flag_not_chunk_level(setup):
     assert {chunk["id"] for chunk in full["chunks"]} == {ordinary["chunk_id"], reviewed["chunk_id"]}
 
 
+def test_masked_citation_hides_section_name_without_placeholder(setup):
+    _, segments = setup
+    item = segment("labor-2026-q4-minutes", "가상섹션", "가상키워드 일반 내용")
+    item["level"] = "L4"
+    segments.append(item)
+    masked = conf_retriever.search("E1422", conf_doc.LABOR_MINUTES, "4분기 가상키워드")
+    assert masked["chunks"][0]["citation"] == "노사 기밀문서"
+    full = conf_retriever.search("E1707", conf_doc.LABOR_MINUTES, "4분기 가상키워드")
+    assert full["chunks"][0]["citation"].endswith(" · 가상섹션")
+
+
 @pytest.mark.parametrize("nli_status", ["not_run", "failed", None])
 def test_unverified_l2_transcript_is_excluded_from_masked_search(setup, nli_status):
     docs, segments = setup
