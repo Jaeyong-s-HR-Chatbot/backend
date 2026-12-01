@@ -53,28 +53,36 @@ def insert_chat_log(
     import psycopg
     from psycopg.types.json import Jsonb
 
-    with psycopg.connect(config.HRDB_URL, connect_timeout=5) as con:
-        con.execute(
-            "INSERT INTO app.chat_log "
-            "(user_pseudo_id, question_masked, answer_masked, pii_found, intent, kind, "
-            "cited_chunks, tools_used, latency_ms, dept, category) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-            "(SELECT d.category FROM rag.chunks c JOIN rag.documents d ON d.document_id = c.document_id "
-            "WHERE c.chunk_id = %s))",
-            (
-                user_pseudo_id,
-                question_masked,
-                answer_masked,
-                Jsonb(pii_found),
-                intent,
-                kind,
-                Jsonb(cited_chunks),
-                Jsonb(tools_used),
-                latency_ms,
-                dept,
-                cited_chunks[0] if cited_chunks else None,
-            ),
-        )
+    base = (user_pseudo_id, question_masked, answer_masked, Jsonb(pii_found), intent, kind,
+            Jsonb(cited_chunks), Jsonb(tools_used), latency_ms)
+    cols = ("user_pseudo_id, question_masked, answer_masked, pii_found, intent, kind, "
+            "cited_chunks, tools_used, latency_ms")
+    try:
+        with psycopg.connect(config.HRDB_URL, connect_timeout=5) as con:
+            con.execute(
+                f"INSERT INTO app.chat_log ({cols}, dept, category) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                "(SELECT d.category FROM rag.chunks c JOIN rag.documents d ON d.document_id = c.document_id "
+                "WHERE c.chunk_id = %s))",
+                (*base, dept, cited_chunks[0] if cited_chunks else None),
+            )
+    except psycopg.errors.UndefinedColumn:
+        # scripts/alter_chat_log_admin.sql 을 아직 안 돌린 DB: 로그는 예전 칸으로라도 남겨요
+        _warn_missing_columns()
+        with psycopg.connect(config.HRDB_URL, connect_timeout=5) as con:
+            con.execute(f"INSERT INTO app.chat_log ({cols}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)", base)
+
+
+_warned = False
+
+
+def _warn_missing_columns() -> None:
+    global _warned
+    if not _warned:
+        _warned = True
+        import logging
+        logging.getLogger("hr_chat").warning(
+            "app.chat_log 에 dept·category 칸이 없어 부서·분야 없이 저장해요. scripts/alter_chat_log_admin.sql 을 실행해 주세요.")
 
 
 def ping() -> dict:

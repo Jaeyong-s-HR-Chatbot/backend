@@ -255,3 +255,26 @@ def test_insert_chat_log_sql_looks_up_category(monkeypatch):
                        dept="신호팀")
     sql, params = executed[0]
     assert "rag.documents" in sql and params[-2:] == ("신호팀", "r03-0040-01")
+
+
+def test_insert_chat_log_falls_back_without_new_columns(monkeypatch):
+    import psycopg
+    executed = []
+
+    class Con:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params):
+            if "dept" in sql:
+                raise psycopg.errors.UndefinedColumn("column dept does not exist")
+            executed.append((sql, params))
+
+    monkeypatch.setattr(psycopg, "connect", lambda *a, **k: Con())
+    db.insert_chat_log(user_pseudo_id="P-1", question_masked="q", answer_masked=None, pii_found={}, intent="rule",
+                       kind="answer", cited_chunks=[], tools_used=[], latency_ms=10, dept="신호팀")
+    sql, params = executed[0]
+    assert "dept" not in sql and len(params) == 9
