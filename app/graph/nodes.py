@@ -884,6 +884,8 @@ def write_log(s: HRState) -> HRState:
         "cited_chunks": [] if hide else [c["id"] for c in s.get("chunks", [])[:3] if c.get("id")],
         "tools_used": s.get("tools_used", []),
         "latency_ms": s.get("latency_ms"),
+        # 부서는 인사팀 챗봇 로그 화면용. 민감 질문은 부서·시각만으로 사람이 드러날 수 있어서 남기지 않아요
+        "dept": None if hide else (s.get("dept") or None),
     }
     log.info(json.dumps(payload, ensure_ascii=False))
     if config.USE_DB and config.CHAT_LOG_DB:

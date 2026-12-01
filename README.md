@@ -43,15 +43,21 @@ VITE_USE_MOCK=false
 | 요청 | 보내는 값 | 받는 값 |
 | --- | --- | --- |
 | `POST /auth/login` | `{ username, password }` | `{ access_token }` |
-| `GET /me` | 토큰 | `{ employee_id, name, dept, grade, role, conf_roles, clearance }` |
-| `POST /chat` | `{ message, thread_id? }` + 토큰 | `{ answer, citations: [{ title, chunk_id, revised }], refused, kind, thread_id, pii_notice, documents }` |
+| `GET /me` | 토큰 | `{ employee_id, name, dept, grade, role, conf_roles, clearance, duty }` |
+| `POST /chat` | `{ message, thread_id? }` + 토큰 | `{ answer, citations: [{ title, chunk_id, revised }], refused, kind, thread_id, pii_notice, documents, forms, todos, notes }` |
 | `GET /documents` | 토큰 | 볼 수 있는 기밀문서 목록 (징계 담당은 징계, 노무 담당은 노사, 관리자는 전체. 내용 없음) |
 | `GET /documents/{doc_id}` | 토큰 | 역할별 원본 / 결과만 / 가림본 / 거부 (L4 원문 열람은 기록) |
 | `POST /documents` · `DELETE /documents/{doc_id}` | PDF 파일 + 토큰 | 기밀문서 업로드·삭제 (담당 역할만) |
+| `GET /admin/chat-logs?refused=&category=&q=&page=&size=` | 인사팀 토큰 | `{ items: [{ id, at, dept, category, question, refused, citations, flagged }], total, categories }` (가려진 질문·부서만) |
+| `GET /admin/chat-logs/stats` | 인사팀 토큰 | `{ today, yesterday, thisWeek, refusedRate, refusedThisWeek, flagged, categoriesThisWeek }` |
+| `POST /admin/chat-logs/{id}/flag` | 인사팀 토큰 | 근거 없음 질문을 규정 보완 검토 대상으로 표시 |
+| `GET /admin/regulations?tier=&category=&q=` | 인사팀 토큰 | 챗봇이 검색하는 사내규정 목록 (`rag.documents`) |
 
 - 프론트가 채팅에서 읽는 건 `answer`, `citations[].title`, `refused`, `documents`(기밀문서 카드)예요.
 - `pii_notice`는 질문을 마스킹하지 않게 바뀌어서 항상 `null`이에요 (화면 호환용으로 칸만 남김).
 - `kind`: `answer` / `refused`(근거 없음·타인 조회·질문 없음·범위 밖) / `sensitive`(규정 근거 답 + 고충처리 상담 창구 안내, 근거가 없으면 안내만)
+- `notes`: 답변 아래 배지. `personal`(본인 정보 조회 반영), `secure`(권한에 따라 기밀문서 일부 가림). `documents[].level`은 원문 열람에 필요한 보안등급(1~4), `duty`는 기밀문서 담당 역할의 화면 표시 이름(노사 담당자 등)
+- `/admin/*`는 `role = hr_admin`만 (아니면 403). 대화 로그의 부서·분야 칸은 이미 있는 DB에 `scripts/alter_chat_log_admin.sql`을 한 번 실행해야 생겨요 (새로 올리는 DB는 `create_chat_log.sql`에 포함). 민감 질문은 부서를 저장하지 않아요
 - `conf_roles`: `EMPLOYEE`, `HR_DISCIPLINE`(징계 담당), `HR_LABOR`(노무 담당), `SYS_ADMIN`, `TEAM_LEAD` 등. `clearance`는 볼 수 있는 보안 등급
 - 사번과 역할은 토큰에서만 꺼내요. 질문 글 속 사번이나 "나 인사팀인데" 같은 말은 권한에 쓰지 않아요.
 

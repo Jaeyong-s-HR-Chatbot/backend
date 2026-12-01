@@ -43,6 +43,7 @@ class HRState(TypedDict, total=False):
     admin_result: dict         # 집계 결과 {"기준", "건수", "표"}
     # lookup / retrieve / calc
     lookup: dict               # 본인 조회 결과
+    dept: str                  # 로그인 사용자 부서명 (대화 로그 집계용, 민감 질문은 저장 안 함)
     tools_used: list[str]      # 사용한 조회 도구 이름 (값은 로그에 남기지 않음)
     search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임)
     chunks: list[Chunk]        # 검색된 근거 조문

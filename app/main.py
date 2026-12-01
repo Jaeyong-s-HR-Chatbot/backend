@@ -1,9 +1,10 @@
 """누리철도 HR 챗봇 API (FastAPI)
 
-프론트(frontend-main)가 기대하는 3개:
+프론트(frontend)가 쓰는 API:
   POST /auth/login  {username, password} → {access_token}
-  GET  /me          (토큰)               → {employee_id, name, dept, grade, role, conf_roles, clearance}
-  POST /chat        {message} + 토큰     → {answer, citations:[{title}], refused}
+  GET  /me          (토큰)               → {employee_id, name, dept, grade, role, conf_roles, clearance, duty}
+  POST /chat        {message} + 토큰     → {answer, citations, refused, documents, forms, todos, notes}
+  /documents·/forms (기밀문서·서식), /admin/* (인사팀 챗봇 로그·규정 목록, admin_api.py)
 실행: uvicorn app.main:app --reload --port 8000
 """
 import logging
@@ -13,12 +14,12 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import config, roles, conf_api
+from . import admin_api, config, roles, conf_api
 from .auth import authenticate, create_token, current_user
 from . import db
 from .graph import forms, retriever
 from .graph.build import run_pipeline
-from .schemas import ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
+from .schemas import AnswerNote, ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
@@ -30,6 +31,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(conf_api.router)
+app.include_router(admin_api.router)
 
 
 @app.get("/health")
@@ -53,7 +55,8 @@ def login(body: LoginRequest):
 @app.get("/me", response_model=Me)
 def me(user: Me = Depends(current_user)):
     conf_roles = roles.get_roles(user.employee_id)
-    return user.model_copy(update={"conf_roles": sorted(conf_roles), "clearance": roles.clearance(conf_roles)})
+    return user.model_copy(update={"conf_roles": sorted(conf_roles), "clearance": roles.clearance(conf_roles),
+                                   "duty": roles.duty_label(conf_roles)})
 
 
 @app.get("/forms/{form_id}/pages/{n}")
@@ -68,7 +71,7 @@ def form_page(form_id: str, n: int, user: Me = Depends(current_user)):
 @app.post("/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, user: Me = Depends(current_user)):
     # 사번은 토큰에서만 가져와요. 질문 글 속 사번은 쓰지 않아요.
-    state = run_pipeline(user.employee_id, user.role, body.message, own_name=user.name)
+    state = run_pipeline(user.employee_id, user.role, body.message, own_name=user.name, dept=user.dept)
     kind = state.get("kind", "answer")
     citations = [Citation(title=c["citation"], chunk_id=c.get("id"), revised=c.get("revised") or None)
                  for c in state.get("chunks", [])[:3]] if kind == "answer" else []
@@ -83,4 +86,20 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
                for f in state.get("attachments", [])] if kind == "answer" else [],
         todos=state.get("todos", []) if kind == "answer" else [],
+        notes=answer_notes(state) if kind != "refused" else [],
     )
+
+
+_TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
+               "requests": "신청 현황", "training": "교육"}
+
+
+def answer_notes(state: dict) -> list[AnswerNote]:
+    """답변 아래 배지: 본인 정보를 조회해 반영했는지, 권한 때문에 기밀문서 일부를 가렸는지"""
+    notes = []
+    labels = [_TOOL_LABEL[t] for t in dict.fromkeys(state.get("tools_used") or []) if t in _TOOL_LABEL]
+    if labels:
+        notes.append(AnswerNote(label=f"본인 {'·'.join(labels)} 조회 반영", tone="personal"))
+    if any(d.get("view") == "redacted" for d in state.get("documents") or []):
+        notes.append(AnswerNote(label="권한에 따라 기밀문서 일부 가림", tone="secure"))
+    return notes
