@@ -176,9 +176,9 @@ def search(emp_id, conf_type, question):
                     hidden.extend(((pair[0], "[가림]"), (pair[1], "[가림]")))
         title = doc["title"] if mode == "full" else f"{doc['category']} 기밀문서"
         article = row["article"] or "본문"
-        if mode != "full" and article not in SAFE_HEADINGS:
-            article = "기타"
-        chunks.append({"id": chunk_id, "doc_id": doc["doc_id"], "citation": f"{title} · {article}",
+        # 가린 문서에서 공개 못 하는 섹션 이름은 빼고 문서 이름만 보여줘요
+        citation = f"{title} · {article}" if mode == "full" or article in SAFE_HEADINGS else title
+        chunks.append({"id": chunk_id, "doc_id": doc["doc_id"], "citation": citation,
                        "text": text, "score": scores[chunk_id], "conf_mode": mode})
         doc_level = str(doc.get("level") or "")
         references[doc["doc_id"]] = {"doc_id": doc["doc_id"], "title": title,

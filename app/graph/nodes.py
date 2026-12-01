@@ -746,8 +746,14 @@ def _llm_answer(s: HRState) -> str:
     return _clean(msg.content)
 
 
+def _plain(text: str) -> str:
+    """화면은 마크다운을 그리지 않아서, 굵게(**)와 줄 머리 제목(#) 기호를 떼요"""
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text or "", flags=re.S)
+    return re.sub(r"(?m)^#{1,6}\s+", "", text)
+
+
 def generate(s: HRState) -> HRState:
-    answer = _fake_answer(s) if config.USE_FAKE_LLM else _llm_answer(s)
+    answer = _plain(_fake_answer(s) if config.USE_FAKE_LLM else _llm_answer(s))
     if s.get("admin_result") is not None:          # 인사팀 집계 표는 LLM이 아니라 코드가 그대로 붙임
         answer = f"{answer}\n\n{_admin_table(s['admin_result'])}".strip()
     return {"answer": answer}
