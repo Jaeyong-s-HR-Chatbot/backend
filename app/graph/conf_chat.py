@@ -44,7 +44,7 @@ def answer(state):
     try:
         found = conf_retriever.search(state["employee_id"], state["conf_doc"], nodes.question_text(state))
         if not found["authorized"]:
-            return {**result, "answer": NO_ACCESS, "kind": "refused"}
+            return {**result, "answer": NO_ACCESS, "kind": "refused", "refusal": "no_access"}
         chunks = found["chunks"]
         if not chunks or max(chunk["score"] for chunk in chunks) < nodes.VERIFY_MIN_SCORE:
             return {**result, "answer": NO_EVIDENCE, "kind": "refused"}

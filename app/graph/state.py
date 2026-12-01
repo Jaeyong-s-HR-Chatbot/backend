@@ -58,4 +58,5 @@ class HRState(TypedDict, total=False):
     todos: list[str]           # 근거 조문에서 뽑은 직원이 챙길 일 (제출 서류·기한·결재)
     latency_ms: int
     # 응답
+    refusal: str                                       # 거절 이유 (no_access: 권한 없음)
     kind: Literal["answer", "refused", "sensitive"]   # out_of_scope는 refused로 안내
