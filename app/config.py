@@ -47,6 +47,8 @@ USE_FAKE_LLM = not LLM_BASE_URL
 CHECKLIST_LLM = _get("CHECKLIST_LLM", "on").lower() in {"1", "true", "yes", "on"}
 # DB가 없을 때 읽는 서식 연결표 폴더 (form_links.json + chunks.jsonl)
 FORMS_DATA_DIR = _get("FORMS_DATA_DIR") or str(Path(__file__).resolve().parents[2] / "DB" / "data" / "hang")
+# 서식 쪽 그림 폴더 (scripts/build_form_pages.py가 원본 PDF에서 만듦: *.png + index.json). 없으면 서식 보기 버튼 없음
+FORM_PAGES_DIR = _get("FORM_PAGES_DIR") or str(Path(__file__).resolve().parents[1] / "data" / "forms")
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "180"))   # 노트북에서 조문 5개를 읽으면 오래 걸릴 수 있어 넉넉하게
 LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "600"))
 # 답변 LLM context 길이 (Ollama /api/chat에만 보냄). 근거 6개면 보통 6천~1만 자라 Ollama 기본값으론 잘려요. vLLM은 --max-model-len

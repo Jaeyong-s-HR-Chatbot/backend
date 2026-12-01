@@ -56,6 +56,7 @@ class FormRef(BaseModel):
     citation: str | None = None     # 연결 근거 조문
     source_file: str | None = None
     page: int | None = None
+    pages: int = 0                  # 서식 보기로 볼 수 있는 쪽 그림 수 (GET /forms/{form_id}/pages/{n}). 0이면 보기 없음
 
 
 class ChatResponse(BaseModel):

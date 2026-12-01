@@ -30,13 +30,26 @@ C19 = {"id": "r03:제19조", "citation": "취업규칙 제19조(근태관리)", 
 P10 = {"id": "r08:제10조", "citation": "보수규정 제10조(가족수당)", "text": "가족수당은 신고서를 낸 다음 달부터 준다.", "score": 0.7}
 
 
+PNG = b"\x89PNG fake"
+
+
 @pytest.fixture(autouse=True)
-def fake_backend(monkeypatch):
+def fake_backend(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "USE_DB", False)
     monkeypatch.setattr(config, "CHAT_LOG_DB", False)
     monkeypatch.setattr(config, "USE_FAKE_LLM", True)
     monkeypatch.setattr(config, "CALC_TOOLS", False)
     monkeypatch.setattr(forms, "catalog", lambda: CAT)
+    # 서식 쪽 그림: r03 별지 1만 1쪽 있음 (실제 data/forms와 무관하게)
+    (tmp_path / "r03_1_1.png").write_bytes(PNG)
+    (tmp_path / "secret.txt").write_text("x")
+    monkeypatch.setattr(config, "FORM_PAGES_DIR", str(tmp_path))
+    monkeypatch.setattr(forms, "page_index", lambda: {"r03:별지 1": [{"file": "r03_1_1.png", "page": 32}],
+                                                      "r08:별지 1": [{"file": "../secret.txt", "page": 1}]})
+
+
+def _token(c):
+    return {"Authorization": "Bearer " + c.post("/auth/login", json={"username": "E1584", "password": "Test1234!"}).json()["access_token"]}
 
 
 def test_forms_for_dedupes_and_maps_hang_chunk_ids():
@@ -129,7 +142,7 @@ def test_chat_api_returns_forms_and_checklist(monkeypatch):
     r = c.post("/chat", json={"message": "병가 쓰려면 어떻게 신청해요?"}, headers={"Authorization": f"Bearer {tok}"}).json()
     assert r["forms"] == [{"form_id": "r03:별지 1", "label": "취업규칙 별지 제1호 「근무상황부」", "title": "근무상황부",
                            "doc_name": "취업규칙", "no": "1", "citation": "취업규칙 제15조(결근)",
-                           "source_file": "취업규칙.pdf", "page": 32}]
+                           "source_file": "취업규칙.pdf", "page": 32, "pages": 1}]
     assert r["checklist"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
 
 
@@ -150,3 +163,23 @@ def test_file_catalog_reads_repo_data():
     cat = forms._load_files(folder)
     assert "r03:별지 1" in cat.form_of["r03:제15조"]
     assert cat.info["r03:별지 1"]["title"] == "근무상황부" and cat.info["r03:별지 1"]["page"] == 32
+
+
+def test_form_page_endpoint_serves_png():
+    c = TestClient(app)
+    r = c.get("/forms/r03%3A%EB%B3%84%EC%A7%80%201/pages/1", headers=_token(c))     # r03:별지 1
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == PNG
+
+
+@pytest.mark.parametrize("path", [
+    "/forms/r03%3A%EB%B3%84%EC%A7%80%201/pages/2",      # 없는 쪽
+    "/forms/r99%3A%EB%B3%84%EC%A7%80%201/pages/1",      # 없는 서식
+    "/forms/r08%3A%EB%B3%84%EC%A7%80%201/pages/1",      # 목록의 파일 이름이 폴더 밖을 가리켜도 안 내줌
+])
+def test_form_page_endpoint_404(path):
+    c = TestClient(app)
+    assert c.get(path, headers=_token(c)).status_code == 404
+
+
+def test_form_page_endpoint_needs_login():
+    assert TestClient(app).get("/forms/r03%3A%EB%B3%84%EC%A7%80%201/pages/1").status_code == 401

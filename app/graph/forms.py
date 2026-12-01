@@ -92,6 +92,28 @@ def catalog() -> Catalog:
         return Catalog()
 
 
+# ───────────── 서식 쪽 그림 (scripts/build_form_pages.py가 원본 PDF에서 만듦) ─────────────
+@lru_cache(maxsize=1)
+def page_index() -> dict[str, list[dict]]:
+    """서식 id → [{file, page}]. 그림을 안 만들었으면 빈 dict (서식 보기 버튼 없이 목록만)"""
+    p = Path(config.FORM_PAGES_DIR) / "index.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except Exception as e:
+        log.warning("서식 쪽 그림 목록을 읽지 못했어요: %s", type(e).__name__)
+        return {}
+
+
+def page_file(form_id: str, n: int) -> Path | None:
+    """n번째(1부터) 쪽 그림 파일. 목록에 없는 서식·쪽이면 None (경로는 목록에 적힌 파일 이름만 씀)"""
+    pages = page_index().get(form_id) or []
+    if not 1 <= n <= len(pages):
+        return None
+    root = Path(config.FORM_PAGES_DIR).resolve()
+    f = (root / pages[n - 1]["file"]).resolve()
+    return f if f.parent == root and f.is_file() else None
+
+
 # ───────────── retrieve 단계: 검색된 조문 → 연결 서식 후보 ─────────────
 def article_id(chunk: dict, cat: Catalog) -> str:
     """검색 결과 한 항목의 조 id. 조 검색(article)은 id가 곧 조 id, 항 단위 검색은 조각 id로 찾아요"""
@@ -118,7 +140,8 @@ def forms_for(chunks: list[dict], cat: Catalog | None = None) -> list[dict]:
             seen.add(fid)
             out.append({"form_id": fid, "article_id": art, "chunk_id": c.get("id"),
                         # 검색 결과가 서식안내 조각 자체면 근거 조문 표시는 비움
-                        "citation": "" if fid == art else c.get("citation", ""), **cat.info[fid]})
+                        "citation": "" if fid == art else c.get("citation", ""), **cat.info[fid],
+                        "pages": len(page_index().get(fid) or [])})
     return out
 
 

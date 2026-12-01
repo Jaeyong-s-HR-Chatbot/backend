@@ -10,12 +10,13 @@ import logging
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, roles, conf_api
 from .auth import authenticate, create_token, current_user
 from . import db
-from .graph import retriever
+from .graph import forms, retriever
 from .graph.build import run_pipeline
 from .schemas import ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
 
@@ -53,6 +54,15 @@ def login(body: LoginRequest):
 def me(user: Me = Depends(current_user)):
     conf_roles = roles.get_roles(user.employee_id)
     return user.model_copy(update={"conf_roles": sorted(conf_roles), "clearance": roles.clearance(conf_roles)})
+
+
+@app.get("/forms/{form_id}/pages/{n}")
+def form_page(form_id: str, n: int, user: Me = Depends(current_user)):
+    """별지 서식 n번째 쪽 그림 (사내규정 공개 서식이라 로그인한 직원이면 누구나). form_id 예: r03:별지 1"""
+    f = forms.page_file(form_id, n)
+    if f is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "서식 쪽을 찾을 수 없어요")
+    return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/chat", response_model=ChatResponse)
