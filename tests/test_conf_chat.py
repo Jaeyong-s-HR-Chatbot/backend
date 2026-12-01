@@ -386,6 +386,13 @@ def test_conf_answer_prompt_adds_meeting_record_rules():
     assert "표현 그대로" in conf
 
 
+def test_conf_rules_answer_first_and_keep_document_kind():
+    conf = nodes._system_prompt({"question": "충원 몇 명?", "conf_hidden": []})
+    assert "첫 문장에서 바로 답하세요" in conf
+    assert "찾은 내용을 먼저 쓰고" in conf
+    assert "녹취록을 회의록이라고" in conf
+
+
 def test_conf_answer_sends_meeting_rules_to_llm(monkeypatch):
     sent = {}
 
