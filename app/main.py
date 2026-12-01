@@ -17,7 +17,7 @@ from .auth import authenticate, create_token, current_user
 from . import db
 from .graph import retriever
 from .graph.build import run_pipeline
-from .schemas import ChatRequest, ChatResponse, Citation, LoginRequest, LoginResponse, Me
+from .schemas import ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
@@ -70,4 +70,7 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         thread_id=body.thread_id or uuid.uuid4().hex,
         pii_notice=None,   # 질문은 마스킹하지 않아요 (로그에 저장할 때만 가림). 화면 호환용으로 칸만 남김
         documents=state.get("documents", []),
+        forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
+               for f in state.get("attachments", [])] if kind == "answer" else [],
+        checklist=state.get("checklist", []) if kind == "answer" else [],
     )

@@ -46,6 +46,18 @@ class DocRef(BaseModel):
     view: Literal["original", "redacted"]
 
 
+class FormRef(BaseModel):
+    """답변이 인용한 조문에 연결된 별지 서식 (graph/forms.py). 파일 다운로드는 아직 없고 원본 PDF 위치만 알려줘요"""
+    form_id: str
+    label: str                      # 예: 취업규칙 별지 제1호 「근무상황부」
+    title: str
+    doc_name: str
+    no: str
+    citation: str | None = None     # 연결 근거 조문
+    source_file: str | None = None
+    page: int | None = None
+
+
 class ChatResponse(BaseModel):
     answer: str
     citations: list[Citation] = []
@@ -54,3 +66,5 @@ class ChatResponse(BaseModel):
     thread_id: str | None = None
     pii_notice: str | None = None
     documents: list[DocRef] = Field(default_factory=list)
+    forms: list[FormRef] = Field(default_factory=list, description="(추가) 제출 서식")
+    checklist: list[str] = Field(default_factory=list, description="(추가) 직원이 챙길 일: 제출 서류·기한·결재")

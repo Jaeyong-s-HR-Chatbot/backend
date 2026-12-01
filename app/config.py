@@ -43,6 +43,10 @@ LLM_API_KEY = _get("LLM_API_KEY", "EMPTY")
 RULES_CHUNKS_PATH = _get("RULES_CHUNKS_PATH")
 
 USE_FAKE_LLM = not LLM_BASE_URL
+# 답변 뒤 제출 서식·체크리스트 (graph/forms.py). 서식 목록은 연결표로 코드가, 체크리스트는 근거 조문 안에서 LLM이 뽑아요
+CHECKLIST_LLM = _get("CHECKLIST_LLM", "on").lower() in {"1", "true", "yes", "on"}
+# DB가 없을 때 읽는 서식 연결표 폴더 (form_links.json + chunks.jsonl)
+FORMS_DATA_DIR = _get("FORMS_DATA_DIR") or str(Path(__file__).resolve().parents[2] / "DB" / "data" / "hang")
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "180"))   # 노트북에서 조문 5개를 읽으면 오래 걸릴 수 있어 넉넉하게
 LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "600"))
 # 답변 LLM context 길이 (Ollama /api/chat에만 보냄). 근거 6개면 보통 6천~1만 자라 Ollama 기본값으론 잘려요. vLLM은 --max-model-len

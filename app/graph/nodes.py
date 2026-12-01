@@ -17,7 +17,7 @@ from .. import calc_rules
 from ..fake_data import HR_RECORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
-from . import retriever, search_terms
+from . import forms, retriever, search_terms
 from .admin_classify import classify_admin_state
 from .state import HRState
 
@@ -346,7 +346,19 @@ def retrieve(s: HRState) -> HRState:
         terms = s["search_terms"]
     else:
         terms = search_terms.terms(question_text(s)) if s.get("role") != "hr_admin" else []
-    return {"chunks": retriever.search(query, k=5, wide=wide, terms=terms), "search_terms": terms}
+    chunks = retriever.search(query, k=5, wide=wide, terms=terms)
+    # 검색한 조문에 연결된 서식을 여기서 state에 적어 두고, 답변이 끝난 뒤 attach_docs가 다시 꺼내 써요
+    return {"chunks": chunks, "search_terms": terms, "forms": forms.forms_for(chunks)}
+
+
+# ───────────── attach_docs: 답변 뒤 제출 서식·체크리스트 ─────────────
+def attach_docs(s: HRState) -> HRState:
+    """retrieve가 적어 둔 forms 중 답변이 인용한 조문의 서식만 + 체크리스트. 규정 답변(kind=answer)에만 붙여요"""
+    if s.get("kind", "answer") != "answer" or not s.get("verified") or not s.get("chunks"):
+        return {"attachments": [], "checklist": []}
+    att = forms.pick_attachments(s.get("answer", ""), s["chunks"], s.get("forms", []))
+    items = forms.checklist(question_text(s), s.get("answer", ""), s["chunks"], att) if att else []
+    return {"attachments": att, "checklist": items}
 
 
 # ───────────── calc: 계산 Tool ─────────────
