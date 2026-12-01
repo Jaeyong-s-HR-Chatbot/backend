@@ -20,6 +20,7 @@ class HRState(TypedDict, total=False):
     employee_id: str           # 토큰에서 꺼낸 사번. 질문 글에서 읽지 않음
     role: str                  # employee / hr_admin
     own_name: str              # /me에서 확인한 본인 이름 (답변 로그 마스킹용)
+    started_at: float          # 처리 시작 시각 (perf_counter, latency_ms 계산용)
     question: str              # 원문 질문. 분류·검색·조회·답변은 이것으로 (로그에는 저장 안 함)
     # guard
     masked_question: str       # 개인정보를 가린 사본. 로그 저장용 + 규칙 분류의 타인 사번 태그 탐지용
@@ -43,14 +44,17 @@ class HRState(TypedDict, total=False):
     # lookup / retrieve / calc
     lookup: dict               # 본인 조회 결과
     tools_used: list[str]      # 사용한 조회 도구 이름 (값은 로그에 남기지 않음)
-    search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임, 재검색 때 다시 씀)
+    search_terms: list[str]    # 검색어 보강 LLM이 고른 규정 용어 (키워드 검색어에만 덧붙임)
     chunks: list[Chunk]        # 검색된 근거 조문
+    forms: list[dict]          # retrieve가 적어 둠: 검색된 조문에 연결된 별지 서식 후보 (attach_docs가 다시 씀)
     calc: dict                 # 계산 결과
-    retries: int               # 재검색 횟수 (최대 1)
     # generate / verify
     answer: str
     answer_masked: str | None
     verified: bool
+    # attach_docs (답변 뒤 제출 서식·체크리스트)
+    attachments: list[dict]    # forms 중 답변이 인용한 조문의 서식 {form_id, label, title, no, doc_name, page, source_file, citation}
+    todos: list[str]           # 근거 조문에서 뽑은 직원이 챙길 일 (제출 서류·기한·결재)
     latency_ms: int
     # 응답
     kind: Literal["answer", "refused", "sensitive"]   # out_of_scope는 refused로 안내

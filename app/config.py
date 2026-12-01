@@ -43,6 +43,12 @@ LLM_API_KEY = _get("LLM_API_KEY", "EMPTY")
 RULES_CHUNKS_PATH = _get("RULES_CHUNKS_PATH")
 
 USE_FAKE_LLM = not LLM_BASE_URL
+# 답변 뒤 제출 서식·체크리스트 (graph/forms.py). 서식 목록은 연결표로 코드가, 체크리스트는 근거 조문 안에서 LLM이 뽑아요
+CHECKLIST_LLM = _get("CHECKLIST_LLM", "on").lower() in {"1", "true", "yes", "on"}
+# DB가 없을 때 읽는 서식 연결표 폴더 (form_links.json + chunks.jsonl)
+FORMS_DATA_DIR = _get("FORMS_DATA_DIR") or str(Path(__file__).resolve().parents[2] / "DB" / "data" / "hang")
+# 서식 쪽 그림 폴더 (scripts/build_form_pages.py가 원본 PDF에서 만듦: *.png + index.json). 없으면 서식 보기 버튼 없음
+FORM_PAGES_DIR = _get("FORM_PAGES_DIR") or str(Path(__file__).resolve().parents[1] / "data" / "forms")
 LLM_TIMEOUT = float(_get("LLM_TIMEOUT", "180"))   # 노트북에서 조문 5개를 읽으면 오래 걸릴 수 있어 넉넉하게
 LLM_MAX_TOKENS = int(_get("LLM_MAX_TOKENS", "600"))
 # 답변 LLM context 길이 (Ollama /api/chat에만 보냄). 근거 6개면 보통 6천~1만 자라 Ollama 기본값으론 잘려요. vLLM은 --max-model-len
@@ -86,7 +92,7 @@ RETRIEVER_CACHE_DIR = _get("RETRIEVER_CACHE_DIR") or str(Path(__file__).resolve(
 NLI_ENABLED = _get("NLI_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
 NLI_MODEL_DIR = _get("NLI_MODEL_DIR")
 
-# 근거 검증: 검색 1위 점수가 이보다 낮으면 다시 검색하고, 그래도 낮으면 거절
+# 근거 검증: 검색 1위 점수가 이보다 낮으면 거절
 VERIFY_MIN_SCORE = float(_get("VERIFY_MIN_SCORE", "0.3"))
 # SEARCH_MODE=article 결과(점수 = 리랭커 0~1)에 쓰는 기준. 0.3이면 정답 있는 문항 25%가 걸려서 따로 둠
 #   (RAG colab/final_fp8_eval.ipynb 11/29: 0.1 → 정답 있는 문항 94.8% 통과, 정답 맞힌 문항 96%. 정답 없는 문항은 잘 안 걸러짐)

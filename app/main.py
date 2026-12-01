@@ -10,14 +10,15 @@ import logging
 import uuid
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config, roles, conf_api
 from .auth import authenticate, create_token, current_user
 from . import db
-from .graph import retriever
+from .graph import forms, retriever
 from .graph.build import run_pipeline
-from .schemas import ChatRequest, ChatResponse, Citation, LoginRequest, LoginResponse, Me
+from .schemas import ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
@@ -55,6 +56,15 @@ def me(user: Me = Depends(current_user)):
     return user.model_copy(update={"conf_roles": sorted(conf_roles), "clearance": roles.clearance(conf_roles)})
 
 
+@app.get("/forms/{form_id}/pages/{n}")
+def form_page(form_id: str, n: int, user: Me = Depends(current_user)):
+    """별지 서식 n번째 쪽 그림 (사내규정 공개 서식이라 로그인한 직원이면 누구나). form_id 예: r03:별지 1"""
+    f = forms.page_file(form_id, n)
+    if f is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "서식 쪽을 찾을 수 없어요")
+    return FileResponse(f, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, user: Me = Depends(current_user)):
     # 사번은 토큰에서만 가져와요. 질문 글 속 사번은 쓰지 않아요.
@@ -70,4 +80,7 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         thread_id=body.thread_id or uuid.uuid4().hex,
         pii_notice=None,   # 질문은 마스킹하지 않아요 (로그에 저장할 때만 가림). 화면 호환용으로 칸만 남김
         documents=state.get("documents", []),
+        forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
+               for f in state.get("attachments", [])] if kind == "answer" else [],
+        todos=state.get("todos", []) if kind == "answer" else [],
     )
