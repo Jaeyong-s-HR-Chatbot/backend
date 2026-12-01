@@ -48,9 +48,11 @@ class DocRef(BaseModel):
 
 class FormRef(BaseModel):
     """답변이 인용한 조문에 연결된 별지 서식 (graph/forms.py). 파일 다운로드는 아직 없고 원본 PDF 위치만 알려줘요"""
+    title: str                      # 서식 이름 (예: 근무상황부)
+    code: str | None = None         # 규정상 서식 번호 (예: 취업규칙 별지 제1호서식)
+    url: str | None = None          # 내려받을 주소. 아직 없음 (프론트는 없으면 카드만)
     form_id: str
     label: str                      # 예: 취업규칙 별지 제1호 「근무상황부」
-    title: str
     doc_name: str
     no: str
     citation: str | None = None     # 연결 근거 조문
@@ -68,4 +70,4 @@ class ChatResponse(BaseModel):
     pii_notice: str | None = None
     documents: list[DocRef] = Field(default_factory=list)
     forms: list[FormRef] = Field(default_factory=list, description="(추가) 제출 서식")
-    checklist: list[str] = Field(default_factory=list, description="(추가) 직원이 챙길 일: 제출 서류·기한·결재")
+    todos: list[str] = Field(default_factory=list, description="(추가) 챙길 일: 제출 서류·기한·결재")

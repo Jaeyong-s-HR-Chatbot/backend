@@ -5,7 +5,7 @@
 
 - 실선: 항상 가는 간선 / 점선: 분기 함수가 고르는 조건부 간선
 - `retrieve`가 검색 조문에 연결된 별지 서식을 `state["forms"]`에 적고, 마지막 `attach_docs`가 그중 답변이 인용한 조문의
-  서식만 골라 `attachments`·`checklist`로 내보내요
+  서식만 골라 `attachments`·`todos`로 내보내요
 
 ```mermaid
 ---

@@ -198,7 +198,7 @@ def pick_attachments(answer: str, chunks: list[dict], forms: list[dict]) -> list
     out = [f for f in forms if f.get("chunk_id") in cited
            or (_compact(f["doc_name"]) in text and _compact(f"별지제{f['no']}호") in text)
            or (len(_compact(f["title"])) >= 4 and _compact(f["title"]) in text)]
-    return [{**f, "label": form_label(f)} for f in out[:MAX_FORMS]]
+    return [{**f, "label": form_label(f), "code": f"{f['doc_name']} 별지 제{f['no']}호서식".strip()} for f in out[:MAX_FORMS]]
 
 
 # ───────────── 체크리스트 ─────────────
@@ -224,7 +224,7 @@ def _grounded(item: str, source: str) -> bool:
     return all(n in src for n in re.findall(r"\d+", item))
 
 
-def checklist(question: str, answer: str, chunks: list[dict], attachments: list[dict]) -> list[str]:
+def todos(question: str, answer: str, chunks: list[dict], attachments: list[dict]) -> list[str]:
     """LLM이 꺼져 있거나 실패하면 서식 작성 항목만 (서식도 없으면 빈 목록)"""
     from . import llm_classify
     base = _forms_only(attachments)

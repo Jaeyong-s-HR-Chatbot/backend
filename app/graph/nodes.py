@@ -349,10 +349,10 @@ def retrieve(s: HRState) -> HRState:
 def attach_docs(s: HRState) -> HRState:
     """retrieve가 적어 둔 forms 중 답변이 인용한 조문의 서식만 + 체크리스트. 규정 답변(kind=answer)에만 붙여요"""
     if s.get("kind", "answer") != "answer" or not s.get("verified") or not s.get("chunks"):
-        return {"attachments": [], "checklist": []}
+        return {"attachments": [], "todos": []}
     att = forms.pick_attachments(s.get("answer", ""), s["chunks"], s.get("forms", []))
-    items = forms.checklist(question_text(s), s.get("answer", ""), s["chunks"], att) if att else []
-    return {"attachments": att, "checklist": items}
+    items = forms.todos(question_text(s), s.get("answer", ""), s["chunks"], att) if att else []
+    return {"attachments": att, "todos": items}
 
 
 # ───────────── calc: 계산 Tool ─────────────

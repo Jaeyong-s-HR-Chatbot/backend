@@ -54,7 +54,7 @@ class HRState(TypedDict, total=False):
     verified: bool
     # attach_docs (답변 뒤 제출 서식·체크리스트)
     attachments: list[dict]    # forms 중 답변이 인용한 조문의 서식 {form_id, label, title, no, doc_name, page, source_file, citation}
-    checklist: list[str]       # 근거 조문에서 뽑은 직원이 챙길 일 (제출 서류·기한·결재)
+    todos: list[str]           # 근거 조문에서 뽑은 직원이 챙길 일 (제출 서류·기한·결재)
     latency_ms: int
     # 응답
     kind: Literal["answer", "refused", "sensitive"]   # out_of_scope는 refused로 안내

@@ -82,5 +82,5 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         documents=state.get("documents", []),
         forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
                for f in state.get("attachments", [])] if kind == "answer" else [],
-        checklist=state.get("checklist", []) if kind == "answer" else [],
+        todos=state.get("todos", []) if kind == "answer" else [],
     )

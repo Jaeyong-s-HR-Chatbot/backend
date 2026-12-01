@@ -87,13 +87,13 @@ def test_pick_attachments_when_answer_names_the_form():
     assert [f["form_id"] for f in got] == ["r08:별지 1"]
 
 
-def test_checklist_without_llm_lists_forms():
+def test_todos_without_llm_lists_forms():
     att = forms.pick_attachments("(취업규칙 제15조)", [C15], forms.forms_for([C15], CAT))
-    assert forms.checklist("결근하려면?", "(취업규칙 제15조)", [C15], att) == [
+    assert forms.todos("결근하려면?", "(취업규칙 제15조)", [C15], att) == [
         "취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
 
 
-def test_checklist_llm_drops_invented_numbers_and_adds_missing_form(monkeypatch):
+def test_todos_llm_drops_invented_numbers_and_adds_missing_form(monkeypatch):
     monkeypatch.setattr(config, "USE_FAKE_LLM", False)
     monkeypatch.setattr(config, "CHECKLIST_LLM", True)
     seen = {}
@@ -103,25 +103,25 @@ def test_checklist_llm_drops_invented_numbers_and_adds_missing_form(monkeypatch)
         return json.dumps({"items": ["결근 전에 부서장에게 알리기", "3일 안에 진단서 내기", "결근 전에 부서장에게 알리기"]})
     monkeypatch.setattr(llm_classify, "chat_json", fake_chat_json)
     att = forms.pick_attachments("(취업규칙 제15조)", [C15, P10], forms.forms_for([C15, P10], CAT))
-    got = forms.checklist("결근하려면?", "(취업규칙 제15조)", [C15, P10], att)
+    got = forms.todos("결근하려면?", "(취업규칙 제15조)", [C15, P10], att)
     assert got == ["결근 전에 부서장에게 알리기", "취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
     assert "취업규칙 제15조" in seen["user"] and "보수규정 제10조" not in seen["user"]   # 인용한 조문만 보냄
 
 
-def test_checklist_llm_failure_falls_back(monkeypatch):
+def test_todos_llm_failure_falls_back(monkeypatch):
     monkeypatch.setattr(config, "USE_FAKE_LLM", False)
     monkeypatch.setattr(config, "CHECKLIST_LLM", True)
     monkeypatch.setattr(llm_classify, "chat_json", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
     att = forms.pick_attachments("(취업규칙 제15조)", [C15], forms.forms_for([C15], CAT))
-    assert forms.checklist("결근하려면?", "(취업규칙 제15조)", [C15], att) == [
+    assert forms.todos("결근하려면?", "(취업규칙 제15조)", [C15], att) == [
         "취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
 
 
 def test_attach_docs_skips_refused_and_sensitive():
     base = {"question": "결근하려면?", "masked_question": "결근하려면?", "answer": "(취업규칙 제15조)", "chunks": [C15], "forms": forms.forms_for([C15], CAT), "verified": True}
     assert nodes.attach_docs({**base, "kind": "answer"})["attachments"]
-    assert nodes.attach_docs({**base, "kind": "refused"}) == {"attachments": [], "checklist": []}
-    assert nodes.attach_docs({**base, "kind": "sensitive"}) == {"attachments": [], "checklist": []}
+    assert nodes.attach_docs({**base, "kind": "refused"}) == {"attachments": [], "todos": []}
+    assert nodes.attach_docs({**base, "kind": "sensitive"}) == {"attachments": [], "todos": []}
     assert nodes.attach_docs({**base, "kind": "answer", "verified": False})["attachments"] == []
 
 
@@ -131,18 +131,19 @@ def test_graph_reuses_forms_written_by_retrieve(monkeypatch):
     s = run_pipeline("E1584", "employee", "병가 쓰려면 어떻게 신청해요?")
     assert s["forms"][0]["form_id"] == "r03:별지 1"
     assert [f["form_id"] for f in s["attachments"]] == ["r03:별지 1"]
-    assert s["checklist"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
+    assert s["todos"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
 
 
-def test_chat_api_returns_forms_and_checklist(monkeypatch):
+def test_chat_api_returns_forms_and_todos(monkeypatch):
     monkeypatch.setattr(nodes.retriever, "search", lambda q, k=5, terms=None: [dict(C15)])
     c = TestClient(app)
     tok = c.post("/auth/login", json={"username": "E1584", "password": "Test1234!"}).json()["access_token"]
     r = c.post("/chat", json={"message": "병가 쓰려면 어떻게 신청해요?"}, headers={"Authorization": f"Bearer {tok}"}).json()
-    assert r["forms"] == [{"form_id": "r03:별지 1", "label": "취업규칙 별지 제1호 「근무상황부」", "title": "근무상황부",
+    assert r["forms"] == [{"title": "근무상황부", "code": "취업규칙 별지 제1호서식", "url": None,
+                           "form_id": "r03:별지 1", "label": "취업규칙 별지 제1호 「근무상황부」",
                            "doc_name": "취업규칙", "no": "1", "citation": "취업규칙 제15조(결근)",
                            "source_file": "취업규칙.pdf", "page": 32, "pages": 1}]
-    assert r["checklist"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
+    assert r["todos"] == ["취업규칙 별지 제1호 「근무상황부」 작성 (취업규칙 제15조)"]
 
 
 def test_chat_api_no_forms_when_refused(monkeypatch):
@@ -150,7 +151,7 @@ def test_chat_api_no_forms_when_refused(monkeypatch):
     c = TestClient(app)
     tok = c.post("/auth/login", json={"username": "E1584", "password": "Test1234!"}).json()["access_token"]
     r = c.post("/chat", json={"message": "병가 쓰려면 어떻게 신청해요?"}, headers={"Authorization": f"Bearer {tok}"}).json()
-    assert r["refused"] and r["forms"] == [] and r["checklist"] == []
+    assert r["refused"] and r["forms"] == [] and r["todos"] == []
 
 
 def test_file_catalog_reads_repo_data():
