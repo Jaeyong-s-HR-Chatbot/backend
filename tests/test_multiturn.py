@@ -178,3 +178,19 @@ def test_regular_turn_still_keeps_cited():
     t = sessions.turn_from_state({"question": "연차 며칠이야?", "kind": "answer", "answer": "15일이에요(취업규칙 제23조)",
                                   "chunks": [{"id": "r03-0024-01", "citation": "취업규칙 제23조", "text": "15일", "score": 0.9}]})
     assert t["conf"] is False and t["answer"]
+
+
+# ───────────── 본인 조회 답은 답변 글 대신 근거 조문 이름만 ─────────────
+def test_lookup_turn_keeps_no_personal_answer():
+    t = sessions.turn_from_state({"question": "나 올해 연차 몇 개 남았어?", "kind": "answer", "intent": "lookup",
+                                  "tools_used": ["profile", "leave_balance"], "answer": "9.5일 남았어요.", "chunks": []})
+    assert t["answer"] == "" and t["personal"] is True
+
+
+def test_both_turn_keeps_citation_names_not_values():
+    t = sessions.turn_from_state({"question": "내 가족수당 얼마야?", "kind": "answer", "intent": "both",
+                                  "tools_used": ["profile", "payroll", "family"],
+                                  "answer": "월 18만원이에요 (보수규정 시행세칙 제24조, 별표 17)",
+                                  "chunks": [{"id": "r08-0028-01", "citation": "보수규정 시행세칙 제24조", "text": "가족수당", "score": 0.9}]})
+    assert "18만원" not in t["answer"] and "제24조" in t["answer"]
+    assert t["cited"] and t["cited"][0]["id"] == "r08-0028-01"     # 규정 근거는 다음 후속 검색에 계속 씀

@@ -66,10 +66,18 @@ def turn_from_state(state: dict) -> dict:
     conf = bool(state.get("conf_active"))
     keep = kind == "answer" and not conf
     cited = cited_chunks(state.get("answer", ""), chunks) if keep else []
+    # 본인 조회를 한 답(급여·연차·가족·휴가 등)은 답변 글에 개인 값이 들어 있어서 남기지 않아요 (설계: 민감한 조회 결과 메모리 복제 금지).
+    # 답변 글은 '아까 그…' 턴 찾기 키워드로만 쓰여서, 대신 근거 조문 이름을 남겨요 (규정 조각이라 개인 정보 없음)
+    personal = bool(state.get("tools_used")) or state.get("intent") in ("lookup", "both")
+    if keep and personal:
+        answer = " ".join(c.get("citation", "") for c in (cited or chunks)[:3])
+    else:
+        answer = state.get("answer", "") if keep else ""
     return {
         "question": state.get("original_question") or state.get("question", ""),
         "standalone": state.get("question", ""),
-        "answer": state.get("answer", "") if keep else "",
+        "answer": answer,
+        "personal": personal,
         "conf": conf,
         "kind": kind,
         "intent": state.get("intent"),
