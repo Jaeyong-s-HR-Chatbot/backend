@@ -152,3 +152,29 @@ def test_turn_from_state():
     assert t["cited"][0]["id"] == "x" and t["refused"] is False
     refused = sessions.turn_from_state({"question": "박대리 평가 등급", "kind": "refused", "intent": "refuse"})
     assert refused["refused"] and refused["answer"] == "" and refused["cited"] == []
+
+
+# ───────────── 기밀문서 답은 세션에 답·근거를 남기지 않음 ─────────────
+def test_confidential_turn_keeps_no_answer_or_cited():
+    state = {"question": "8월 징계위원회 의결 결과 알려줘", "kind": "answer", "intent": "rule", "conf_active": True,
+             "answer": "견책이 의결됐어요 (2026년 8월 보통징계위원회 회의록)",
+             "chunks": [{"id": "discipline-2026-08-attendance-minutes-v5-0013", "citation": "2026년 8월 보통징계위원회 회의록",
+                         "text": "견책 (출석위원 4명 중 견책 3, 감봉 1)", "score": 0.9}]}
+    t = sessions.turn_from_state(state)
+    assert t["answer"] == "" and t["cited"] == [] and t["conf"] is True
+    assert t["question"] == "8월 징계위원회 의결 결과 알려줘"      # 질문은 남겨서 후속 판별은 그대로
+
+
+def test_confidential_cited_never_reaches_next_retrieve():
+    sessions.append("E1686", "t-conf", sessions.turn_from_state({
+        "question": "8월 징계위원회 의결 결과 알려줘", "kind": "answer", "conf_active": True, "answer": "견책이 의결됐어요",
+        "chunks": [{"id": "discipline-2026-08-attendance-minutes-v5-0013", "citation": "회의록", "text": "견책", "score": 0.9}]}))
+    hist = sessions.history("E1686", "t-conf")
+    out = mt.contextualize({"question": "그럼 견책이면 승진은 언제부터 돼?", "history": hist}, fake_mask)
+    assert out["followup"] and out["prev_cited"] == []   # 후속으로 판별돼도 기밀 근거는 안 넘어감
+
+
+def test_regular_turn_still_keeps_cited():
+    t = sessions.turn_from_state({"question": "연차 며칠이야?", "kind": "answer", "answer": "15일이에요(취업규칙 제23조)",
+                                  "chunks": [{"id": "r03-0024-01", "citation": "취업규칙 제23조", "text": "15일", "score": 0.9}]})
+    assert t["conf"] is False and t["answer"]

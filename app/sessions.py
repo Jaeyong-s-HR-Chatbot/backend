@@ -61,11 +61,16 @@ def turn_from_state(state: dict) -> dict:
     from .graph.multiturn import cited_chunks
     kind = state.get("kind", "answer")
     chunks = state.get("chunks") or []
-    cited = cited_chunks(state.get("answer", ""), chunks) if kind == "answer" else []
+    # 기밀문서 답은 답변 글·근거를 남기지 않아요. 남기면 다음 후속 질문의 일반 검색 결과 맨 앞에 기밀 조각이 들어가
+    # 기밀문서 경로의 권한 확인·가림을 거치지 않고 답에 쓰여요 (설계: 매 요청 권한 재검증, 기밀 원문 메모리 복제 금지)
+    conf = bool(state.get("conf_active"))
+    keep = kind == "answer" and not conf
+    cited = cited_chunks(state.get("answer", ""), chunks) if keep else []
     return {
         "question": state.get("original_question") or state.get("question", ""),
         "standalone": state.get("question", ""),
-        "answer": state.get("answer", "") if kind == "answer" else "",
+        "answer": state.get("answer", "") if keep else "",
+        "conf": conf,
         "kind": kind,
         "intent": state.get("intent"),
         # 타인 정보·권한 밖이라 거절한 턴 (근거 부족 거절은 아님) → 다음 후속 질문도 거절
