@@ -135,7 +135,7 @@ LLM은 로컬에서 돌려요. 보안문서 판단·기밀문서 답변은 `LLM_
 | 부분 | 주소가 있을 때 | 비어 있을 때 |
 | --- | --- | --- |
 | 로그인 (`auth.py`) | `hr.users` 계정과 비밀번호 해시 확인, 역할은 `app.user_roles` | 가짜 계정 2개 |
-| 본인 조회 (`tools.py`) | `hr` 스키마에서 정해진 SQL로 조회 (연차, 복지포인트, 급여, 가족, 신청, 교육) | 가짜 값 |
+| 본인 조회 (`tools.py`) | `hr` 스키마에서 정해진 SQL로 조회 (기본정보(생년월일·현직급시작일 포함), 연차, 복지포인트, 급여, 가족, 신청, 교육, 연차 외 휴가 사용 내역, 휴직 이력) | 가짜 값 |
 | 인사팀 집계 (`admin_tools.py`) | 집계 도구 49개를 정해진 SQL로 (개인정보 테이블은 안 읽음) | 사용 안 함 |
 | 규정 검색 (`graph/retriever.py`) | `SEARCH_MODE=article`: 조 검색 → 항으로 펼쳐 리랭크 (`graph/article_search.py`, `rag.articles`·`rag.chunks`·연결표 3개, BGE-M3·bge-reranker-v2-m3, GPU 권장). 그 밖에는 `rag.chunks`(항 단위)에서 키워드 검색, 임베딩 모델이 있으면 벡터와 합침. `SEARCH_MODE=rag`면 예전 `RAG-taehyeon` 패키지 사용 (2026-11-19 보관 → [experiments/rag-taehyeon](https://github.com/Jaeyong-s-HR-Chatbot/experiments/tree/main/rag-taehyeon)) | 내장 예시 5개 |
 | 기밀문서 (`conf_api.py`, `graph/conf_chat.py`) | `conf` 스키마에 원본·가린 사본 저장, 역할별 열람·검색 | 사용 안 함 |

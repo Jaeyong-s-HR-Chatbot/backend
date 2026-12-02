@@ -16,15 +16,19 @@ def _d(v):
 def get_profile(emp_id: str) -> dict:
     r = db.fetch_one(
         "SELECT e.name, d.dept_name, e.position, e.grade, e.duty, e.job_family, e.work_pattern, e.site, e.status, "
-        "e.hire_date, e.birth_date FROM hr.employees e LEFT JOIN hr.departments d USING (dept_id) WHERE e.emp_id = %s", (emp_id,))
+        "e.hire_date, e.birth_date, e.last_promotion_date FROM hr.employees e LEFT JOIN hr.departments d USING (dept_id) "
+        "WHERE e.emp_id = %s", (emp_id,))
     if not r:
         return {}
     today = date.today()
     years = today.year - r["hire_date"].year - ((today.month, today.day) < (r["hire_date"].month, r["hire_date"].day))
     age = today.year - r["birth_date"].year - ((today.month, today.day) < (r["birth_date"].month, r["birth_date"].day))
+    # 생년월일: 정년(만 60세 반기 말)·임금피크 계산에 필요. 최근승진일: 승진 소요 최저연수는 현 직급 재직기간이라 입사일로는 못 셈
+    #   (승진 이력이 없으면 입사일부터 현 직급)
     return {"부서": r["dept_name"], "직위": r["position"], "직급": f"{r['grade']}급", "직책": r["duty"], "직군": r["job_family"],
             "근무형태": r["work_pattern"], "근무지": r["site"], "재직상태": r["status"], "입사일": _d(r["hire_date"]),
-            "근속연수": years, "나이": age}
+            "근속연수": years, "생년월일": _d(r["birth_date"]), "나이": age,
+            "현직급시작일": _d(r.get("last_promotion_date") or r["hire_date"])}
 
 
 def get_leave_balance(emp_id: str) -> dict:
@@ -82,6 +86,48 @@ def get_training(emp_id: str) -> dict:
     return {"필수교육_미이수": todo, "이수과정수": sum(r["status"] == "이수" for r in rows), "전체과정수": len(rows)}
 
 
+# 연차 외 휴가 (연차·반차는 get_leave_balance 가 잔여일수로 봄)
+_ANNUAL = ("연차", "반차")
+
+
+def get_leave_history(emp_id: str) -> dict:
+    """올해 연차 외 휴가(가족돌봄·배우자출산·생리·장기재직·병가 등) 종류별 사용 일수와 최근 사용 내역.
+    가족돌봄휴가 남은 날, 배우자 출산휴가 남은 날, 이번 달 생리휴가, 장기재직휴가 사용 여부처럼 '썼는지·얼마나'를 답할 때 써요"""
+    year = date.today().year
+    rows = db.fetch_all("SELECT leave_type, start_date, end_date, days, status FROM hr.leave_history WHERE emp_id = %s "
+                        "AND end_date >= %s ORDER BY start_date DESC", (emp_id, date(year - 1, 1, 1)))
+    rows = [r for r in rows if r["leave_type"] not in _ANNUAL and r["status"] != "반려"]
+    this_year = {}
+    for r in rows:
+        if _year(r["start_date"]) == year:
+            this_year[r["leave_type"]] = this_year.get(r["leave_type"], 0) + float(r["days"])
+    out = {"올해": year, "올해_종류별_사용일수": this_year,
+           "최근_사용내역": [{"종류": r["leave_type"], "시작일": _d(r["start_date"]), "종료일": _d(r["end_date"]),
+                         "일수": float(r["days"]), "상태": r["status"]} for r in rows[:10]]}
+    # 장기재직휴가는 근속 구간마다 1회라 올해 이전 사용도 중요 → 사용한 적 있는지 따로
+    ever = db.fetch_one("SELECT min(start_date) AS first_used FROM hr.leave_history WHERE emp_id = %s AND leave_type = '장기재직'",
+                        (emp_id,))
+    out["장기재직휴가_사용일"] = _d(ever["first_used"]) if ever and ever.get("first_used") else None
+    return out
+
+
+def get_absences(emp_id: str) -> dict:
+    """휴직 이력 (육아·질병 등). 육아휴직은 자녀별로 몇 번·얼마나 썼는지 알아야 남은 기간(자녀 1명당 3년, 3회 분할)을 셀 수 있어요"""
+    rows = db.fetch_all("SELECT a.absence_type, a.start_date, a.end_date, a.return_date, f.child_order, f.birth_date AS child_birth "
+                        "FROM hr.absence_history a LEFT JOIN hr.family f ON f.family_id = a.child_family_id "
+                        "WHERE a.emp_id = %s ORDER BY a.start_date", (emp_id,))
+    if not rows:
+        return {"휴직이력": []}
+    return {"휴직이력": [{"종류": r["absence_type"], "시작일": _d(r["start_date"]), "종료(예정)일": _d(r["end_date"]),
+                       "복직일": _d(r["return_date"]),
+                       **({"자녀": f"{r['child_order']}째", "자녀생년월일": _d(r["child_birth"])} if r.get("child_order") else {})}
+                      for r in rows]}
+
+
+def _year(v) -> int:
+    return v.year if hasattr(v, "year") else int(str(v)[:4])
+
+
 _MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
 
 # 질문에 이 단어가 있으면 이 도구를 써요 (코드가 고름, LLM이 고르지 않음)
@@ -98,6 +144,11 @@ TOOL_KEYWORDS = [
     (("부양가족", "가족 등록", "가족수당", *_MARRIAGE_BENEFIT), "family", get_family),
     (("신청", "결재", "서류", *_MARRIAGE_BENEFIT), "requests", get_requests),
     (("교육", "법정교육", "이수"), "training", get_training),
+    # 연차 외 휴가를 썼는지·얼마나 남았는지 (가족돌봄 연 10일, 배우자 출산 20일, 생리 월 1일, 장기재직 근속 구간별 1회)
+    (("가족돌봄", "돌봄휴가", "출산휴가", "출산전후휴가", "배우자 출산", "배출휴가", "생리휴가", "장기재직", "보건휴가", "병가",
+      "청원휴가", "경조휴가", "공가", "휴가 썼", "휴가 쓴", "휴가 사용", "휴가 남", "휴가 몇 번"),
+     "leave_history", get_leave_history),
+    (("휴직", "복직", "육아휴직"), "absences", get_absences),
 ]
 # 이 표현은 도구 단어를 포함해도 해당 도구로 보지 않아요
 _TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {}
@@ -117,6 +168,6 @@ def run_lookups(emp_id: str, question: str) -> tuple[dict, list[str]]:
             r = fn(emp_id)
             if r:
                 out[{"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
-                     "requests": "신청현황", "training": "교육"}[name]] = r
+                     "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직"}[name]] = r
                 used.append(name)
     return out, used

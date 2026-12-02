@@ -646,6 +646,14 @@ def _lookup_sentences(lk: dict) -> list[str]:
                    + f"이고, 부양가족은 {f['부양가족수']}명이에요.")
     if "신청현황" in lk:
         out.append("최근 신청은 " + ", ".join(f"{r['신청일']} {r['종류']}({r['내용']}) {r['상태']}" for r in lk["신청현황"]["최근신청"][:3]) + "이에요.")
+    if "휴가사용" in lk:
+        h = lk["휴가사용"]
+        used = ", ".join(f"{k} {v:g}일" for k, v in h["올해_종류별_사용일수"].items())
+        out.append(f"{h['올해']}년 연차 외 휴가는 " + (f"{used}을 썼어요." if used else "쓴 기록이 없어요."))
+    if "휴직" in lk:
+        a = lk["휴직"]["휴직이력"]
+        out.append(("휴직 이력은 " + ", ".join(f"{x['종류']}휴직 {x['시작일']}~{x['종료(예정)일']}" for x in a) + "이에요.")
+                   if a else "휴직 이력이 없어요.")
     if "교육" in lk:
         t = lk["교육"]
         out.append(("아직 이수하지 않은 필수교육은 " + ", ".join(t["필수교육_미이수"]) + "이에요.") if t["필수교육_미이수"]
