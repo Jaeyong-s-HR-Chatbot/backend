@@ -286,7 +286,7 @@ def test_classifier_receives_original_question(monkeypatch, llm_on):
 
 
 @pytest.mark.parametrize("question, rule_intent, llm_intent, expected", [
-    ("광역시 출장비 기준을 알려 줘", "rule", "lookup", "lookup"),          # 규칙 rule → LLM 의도
+    ("광역시 출장비 기준을 알려 줘", "rule", "lookup", "both"),   # 규정 말투(기준)면 LLM lookup도 both로 (검색 유지)          # 규칙 rule → LLM 의도
     ("오늘 날씨 어때?", "out_of_scope", "no_question", "no_question"),   # 규칙 out_of_scope → LLM 의도
     ("내 연차 잔여와 사용 기준을 같이 알려 줘", "both", "rule", "both"),  # 규칙 both → 규칙 유지
 ])
@@ -388,3 +388,14 @@ def test_llm_failure_is_logged_without_question(monkeypatch, caplog):
     assert "분류 LLM 호출 실패" in caplog.text
     assert "HTTP 404" in caplog.text
     assert "연차" not in caplog.text
+
+
+def test_llm_lookup_upgraded_to_both_when_question_asks_rule(monkeypatch, llm_on):
+    # 2026-12-02 e2e: 규칙은 rule, LLM이 lookup으로 바꿔 검색 없이 "근거 없음" 거절
+    monkeypatch.setattr(llm_classify, "classify", lambda *args: {"intent": "lookup", "tools": ["payroll"], "calc": None})
+    assert nodes.classify(_state("가족수당 2만원 나오는 거 누구 몫이야?"))["intent"] == "both"
+
+
+def test_llm_lookup_kept_for_plain_value_question(monkeypatch, llm_on):
+    monkeypatch.setattr(llm_classify, "classify", lambda *args: {"intent": "lookup", "tools": ["payroll"], "calc": None})
+    assert nodes.classify(_state("이번 달 급여 실수령액 알려줘"))["intent"] == "lookup"

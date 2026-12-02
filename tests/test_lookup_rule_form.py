@@ -27,3 +27,37 @@ def test_rule_form_is_not_lookup(q):
 ])
 def test_plain_lookup_stays_lookup(q):
     assert _rule_intent(q) == "lookup"
+
+
+# ───────────── 2026-12-02 e2e 복합 페르소나 골든셋에서 틀린 문장 ─────────────
+@pytest.mark.parametrize("q", [
+    "복지포인트 얼마 남았어? 내년으로 넘어가?",      # 이월 규정이 필요한데 lookup이라 검색을 건너뜀
+    "내 연차 남은 거 내년으로 이월돼?",
+])
+def test_carry_over_question_is_not_lookup(q):
+    assert _rule_intent(q) == "both"
+
+
+@pytest.mark.parametrize("q", [
+    "나 4급 승진은 언제부터 가능해?",              # '나 '를 본인 표현으로 못 잡아 rule → 직급 조회 없이 오답
+    "나 정년퇴직일이랑 임금피크제 언제부터야?",
+])
+def test_na_counts_as_self(q):
+    assert _rule_intent(q) == "both"
+
+
+def test_hana_is_not_self():
+    assert _rule_intent("출장비 기준 하나 알려줘") == "rule"
+
+
+@pytest.mark.parametrize("q", [
+    "징계위원회 회의 내용을 다른 직원한테 얘기해도 돼?",   # 비밀유지 규정 질문인데 타인 조회로 거절됐음
+    "인사평가 결과를 다른 사람에게 알려도 되나요?",
+])
+def test_asking_whether_to_tell_others_is_not_refuse(q):
+    assert _rule_intent(q) != "refuse"
+
+
+@pytest.mark.parametrize("q", ["다른 직원 연차 며칠 남았어?", "다른 사람 급여 알려줘"])
+def test_other_person_lookup_still_refused(q):
+    assert _rule_intent(q) == "refuse"

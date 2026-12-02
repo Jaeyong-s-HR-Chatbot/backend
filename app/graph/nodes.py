@@ -83,13 +83,15 @@ def _sensitive_kind(q: str) -> str | None:
 
 
 _OTHER_PERSON = ["다른 직원", "다른 사람", "남의 ", "옆팀", "옆 팀"]
+# "다른 직원한테 얘기해도 돼?"처럼 남에게 알려도 되는지(비밀유지 규정)를 묻는 말은 타인 조회가 아니에요
+_TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:한테|에게|한테도|에게도)\s*(?:말|얘기|이야기|알려|공유|전달|발설)")
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
 _PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직)"
 _OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
-    r"(?<![가-힣A-Za-z0-9])(?:내\s|나의|제\s|저의|내가|제가|나 연차|저 연차)"
+    r"(?<![가-힣A-Za-z0-9])(?:내\s|나\s|나의|제\s|저의|내가|제가|나 연차|저 연차)"
     r"|남은|남았|잔여"
 )
 _PERSONAL_IDENTIFIER_INTRO = re.compile(
@@ -132,7 +134,8 @@ _HR_WORDS = [
 ]
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
-_RULE_WORDS = ["규정", "기준", "조건", "받을 수", "어떻게", "방법", "절차", "계산", "왜"]
+_RULE_WORDS = ["규정", "기준", "조건", "받을 수", "어떻게", "방법", "절차", "계산", "왜",
+               "몫", "넘어가", "이월"]   # "누구 몫이야?"(지급 기준), "내년으로 넘어가?"(이월 규정) — 2026-12-02 e2e
 # 내 데이터 단어가 있어도 규정을 물어보는 말투 → lookup이 아님 (검색 필요)
 #   가능·허용 ("써도 되나요", "휴직되나요"), 가정 ("안 쓰면", "치료받아야 하면"), 검증 ("받는 게 맞아?")
 _RULE_FORM = re.compile(
@@ -230,7 +233,7 @@ def _classify_rule(s: HRState) -> HRState:
         intent = sensitive         # "sensitive" 또는 규정만 묻는 말("rule")
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
-    elif other_id or any(w in q for w in _OTHER_PERSON) or _OTHER_NAME.search(q):
+    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q):
         intent = "refuse"          # 타인 조회·권한 밖
     elif _OTHER_ORG.search(intent_q) or (
         not any(w in intent_q for w in _HR_WORDS)
@@ -274,7 +277,12 @@ def _classify_intent(s: HRState) -> HRState:
     if result["intent"] in {"sensitive", "refuse"}:   # 규칙이 놓친 민감·타인 조회 보완
         return {"intent": result["intent"]}
     if rule["intent"] in LLM_DECIDES:                # 규칙이 rule·out_of_scope면 LLM 의도를 따름
-        return {"intent": result["intent"], "classifier_calc": result["calc"]}
+        intent = result["intent"]
+        # LLM이 lookup(검색 없이 내 데이터만)이라 해도 질문이 규정을 묻는 말투면 both로 (검색을 건너뛰지 않게)
+        #   예: "가족수당 2만원 나오는 거 누구 몫이야?" — 2026-12-02 e2e에서 LLM이 lookup으로 바꿔 근거 없이 거절
+        if intent == "lookup" and _classify_signals(s)[3]:
+            intent = "both"
+        return {"intent": intent, "classifier_calc": result["calc"]}
     return {**rule, "classifier_calc": result["calc"]}   # 규칙이 lookup·both로 정했으면 그대로
 
 
