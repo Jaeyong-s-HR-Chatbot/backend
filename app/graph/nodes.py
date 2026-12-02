@@ -17,7 +17,7 @@ from .. import calc_rules
 from ..fake_data import HR_RECORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
-from . import forms, retriever, search_terms
+from . import forms, multiturn, retriever, search_terms
 from .admin_classify import classify_admin_state
 from .state import HRState
 
@@ -291,7 +291,8 @@ def lookup(s: HRState) -> HRState:
     """사번은 반드시 토큰에서 온 s['employee_id']만 사용. DB가 있으면 app/tools.py의 정해진 조회만 실행"""
     if config.USE_DB:
         from .. import tools
-        data, used = tools.run_lookups(s["employee_id"], question_text(s))
+        # 후속 질문이면 직전 질문 단어로도 도구를 골라요 ("지금은 몇 개 남았어?" ← "나 올해 연차 몇 개야?")
+        data, used = tools.run_lookups(s["employee_id"], s.get("context_question") or question_text(s))
     else:
         data = dict(HR_RECORDS.get(s["employee_id"], {}))
         used = list(data)
@@ -349,6 +350,12 @@ def retrieve(s: HRState) -> HRState:
     # 임직원 질문만 검색어 보강 LLM (골든셋으로 잰 범위)
     terms = search_terms.terms(question_text(s)) if s.get("role") != "hr_admin" else []
     chunks = retriever.search(query, k=5, terms=terms)
+    if s.get("followup") and s.get("context_question"):
+        # 멀티턴 후속: 재작성문 결과와 '직전 질문 + 이번 질문' 결과를 번갈아 섞고, 직전 답변의 근거 1개를 맨 앞에
+        # (RAG 노트북: 후속 61문항 정답 항 상위 5개 0.84 → 0.90, 새 질문에는 쓰지 않음)
+        k = max(len(chunks), 5)                     # article 검색은 5자리 + 연결 자리 1이라 6개까지 와요
+        second = retriever.search(s["context_question"], k=5, terms=terms)
+        chunks = multiturn.with_cited_first(multiturn.interleave(chunks, second, k), s.get("prev_cited") or [], k)
     # 검색한 조문에 연결된 서식을 여기서 state에 적어 두고, 답변이 끝난 뒤 attach_docs가 다시 꺼내 써요
     return {"chunks": chunks, "search_terms": terms, "forms": forms.forms_for(chunks)}
 

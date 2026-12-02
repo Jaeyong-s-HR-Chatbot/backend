@@ -31,7 +31,7 @@ class Me(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    thread_id: str | None = Field(default=None, description="(추가) 대화 이어가기용. 지금 프론트는 안 보냄")
+    thread_id: str | None = Field(default=None, description="대화 이어가기용. 응답의 thread_id를 다음 질문에 그대로 보내면 앞 대화를 이어서 이해해요 (30분)")
 
 
 class Citation(BaseModel):

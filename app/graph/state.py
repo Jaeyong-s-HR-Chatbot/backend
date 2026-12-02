@@ -22,10 +22,18 @@ class HRState(TypedDict, total=False):
     own_name: str              # /me에서 확인한 본인 이름 (답변 로그 마스킹용)
     started_at: float          # 처리 시작 시각 (perf_counter, latency_ms 계산용)
     question: str              # 원문 질문. 분류·검색·조회·답변은 이것으로 (로그에는 저장 안 함)
+    history: list[dict]        # 같은 대화(thread_id)의 지난 턴 (app/sessions.py). 첫 질문이면 빈 목록
     # guard
     masked_question: str       # 개인정보를 가린 사본. 로그 저장용 + 규칙 분류의 타인 사번 태그 탐지용
     pii_found: dict[str, int]  # 종류별 마스킹 횟수
     has_other_emp_id: bool     # 질문에서 타인 사번을 감지했는지
+    # contextualize (멀티턴, app/graph/multiturn.py) — 후속 질문이면 question을 재작성문으로 바꿔요
+    followup: bool
+    followup_reason: str
+    original_question: str     # 사용자가 쓴 그대로 (후속일 때만)
+    context_question: str      # 직전 질문 + 이번 질문 (조회 도구 고르기·두 번째 검색어)
+    prev_cited: list[Chunk]    # 직전 답변의 근거 조문 (검색 결과 맨 앞 1자리)
+    carry_refuse: bool         # 직전 턴이 타인 정보 거절 + 이번이 후속 → 거절 유지
     # classify
     intent: Intent
     conf_doc: str              # 보안문서가 필요한 질문: labor_minutes(노사회의록) / discipline_minutes(징계회의록)
