@@ -14,7 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import admin_api, config, roles, conf_api
+from . import admin_api, config, roles, conf_api, sessions
 from .auth import authenticate, create_token, current_user
 from . import db
 from .graph import forms, retriever
@@ -71,7 +71,12 @@ def form_page(form_id: str, n: int, user: Me = Depends(current_user)):
 @app.post("/chat", response_model=ChatResponse)
 def chat(body: ChatRequest, user: Me = Depends(current_user)):
     # 사번은 토큰에서만 가져와요. 질문 글 속 사번은 쓰지 않아요.
-    state = run_pipeline(user.employee_id, user.role, body.message, own_name=user.name, dept=user.dept)
+    # 멀티턴: 같은 thread_id로 물으면 그 대화의 지난 턴을 함께 넘겨요 (사번별로 나뉘어 남의 대화는 못 읽어요)
+    thread_id = body.thread_id or uuid.uuid4().hex
+    past = sessions.history(user.employee_id, thread_id)
+    state = run_pipeline(user.employee_id, user.role, body.message, own_name=user.name, dept=user.dept,
+                         **({"history": past} if past else {}))   # 첫 질문은 예전과 같은 호출
+    sessions.append(user.employee_id, thread_id, sessions.turn_from_state(state))
     kind = state.get("kind", "answer")
     citations = []
     if kind == "answer":
@@ -84,7 +89,7 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         refused=(kind == "refused"),
         kind=kind,
         refusal=state.get("refusal") if kind == "refused" else None,
-        thread_id=body.thread_id or uuid.uuid4().hex,
+        thread_id=thread_id,
         pii_notice=None,   # 질문은 마스킹하지 않아요 (로그에 저장할 때만 가림). 화면 호환용으로 칸만 남김
         documents=state.get("documents", []),
         forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
