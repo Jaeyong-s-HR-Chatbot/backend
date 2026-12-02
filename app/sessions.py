@@ -61,11 +61,24 @@ def turn_from_state(state: dict) -> dict:
     from .graph.multiturn import cited_chunks
     kind = state.get("kind", "answer")
     chunks = state.get("chunks") or []
-    cited = cited_chunks(state.get("answer", ""), chunks) if kind == "answer" else []
+    # 기밀문서 답은 답변 글·근거를 남기지 않아요. 남기면 다음 후속 질문의 일반 검색 결과 맨 앞에 기밀 조각이 들어가
+    # 기밀문서 경로의 권한 확인·가림을 거치지 않고 답에 쓰여요 (설계: 매 요청 권한 재검증, 기밀 원문 메모리 복제 금지)
+    conf = bool(state.get("conf_active"))
+    keep = kind == "answer" and not conf
+    cited = cited_chunks(state.get("answer", ""), chunks) if keep else []
+    # 본인 조회를 한 답(급여·연차·가족·휴가 등)은 답변 글에 개인 값이 들어 있어서 남기지 않아요 (설계: 민감한 조회 결과 메모리 복제 금지).
+    # 답변 글은 '아까 그…' 턴 찾기 키워드로만 쓰여서, 대신 근거 조문 이름을 남겨요 (규정 조각이라 개인 정보 없음)
+    personal = bool(state.get("tools_used")) or state.get("intent") in ("lookup", "both")
+    if keep and personal:
+        answer = " ".join(c.get("citation", "") for c in (cited or chunks)[:3])
+    else:
+        answer = state.get("answer", "") if keep else ""
     return {
         "question": state.get("original_question") or state.get("question", ""),
         "standalone": state.get("question", ""),
-        "answer": state.get("answer", "") if kind == "answer" else "",
+        "answer": answer,
+        "personal": personal,
+        "conf": conf,
         "kind": kind,
         "intent": state.get("intent"),
         # 타인 정보·권한 밖이라 거절한 턴 (근거 부족 거절은 아님) → 다음 후속 질문도 거절
