@@ -3,6 +3,10 @@
 노드는 HRState의 바꿀 값만 돌려주고 LangGraph가 state에 합쳐요. 앞 노드가 적어 둔 값을 뒤 노드가 다시 씀:
   retrieve가 적은 forms(검색 조문에 연결된 별지 서식) → attach_docs가 답변이 인용한 조문의 서식만 골라 내보냄
 
+멀티턴: guard 다음 contextualize가 대화 기록(history)을 보고, 후속 질문이면 question을 재작성문으로 바꿔요
+(app/graph/multiturn.py). 그 뒤 단계는 바뀐 question을 그대로 써요. 직전 턴이 타인 정보 거절이면 후속도 거절,
+직전 턴이 민감 주제면 후속도 민감 주제로 처리해 상담 창구 안내를 붙여요.
+
 직원(employee)
 guard → classify ─┬─ rule ──────────────→ retrieve → calc → generate → verify ─┬─ 통과 → attach_docs → log
                   ├─ lookup ─→ lookup ─────────────────────→ generate          │
@@ -30,7 +34,7 @@ from time import perf_counter
 from langgraph.graph import END, START, StateGraph
 
 from . import nodes as n
-from . import conf_chat
+from . import conf_chat, multiturn
 from .state import HRState
 
 
@@ -95,7 +99,8 @@ def _log(s: HRState) -> HRState:
 def graph():
     g = StateGraph(HRState)
     g.add_node("guard", lambda s: n.guard(s))     # 질문은 원문 그대로 처리하고, 마스킹 사본은 로그 저장에만 써요
-    g.add_node("classify", lambda s: n.classify(s))
+    g.add_node("contextualize", _contextualize)
+    g.add_node("classify", _classify)
     g.add_node("lookup", lambda s: n.lookup(s))
     g.add_node("admin_lookup", lambda s: n.admin_lookup(s))
     g.add_node("answer_direct", lambda s: n.generate(s))      # 조회·집계만으로 답 (검색 없음)
@@ -116,7 +121,8 @@ def graph():
     g.add_node("log", _log)
 
     g.add_edge(START, "guard")
-    g.add_edge("guard", "classify")
+    g.add_edge("guard", "contextualize")
+    g.add_edge("contextualize", "classify")
     g.add_conditional_edges("classify", route_intent,
                             ["retrieve", "refuse", "conf_answer", "refuse_no_question", "out_of_scope",
                              "lookup", "admin_lookup", "answer_direct"])
@@ -140,18 +146,40 @@ def graph():
     return g.compile()
 
 
+def _contextualize(s: HRState) -> HRState:
+    """멀티턴: 후속 질문이면 재작성문으로 바꾸고 마스킹 사본도 다시 만들어요 (guard와 같은 함수)"""
+    return multiturn.contextualize(s, lambda q: n.guard({**s, "question": q}))
+
+
+def _classify(s: HRState) -> HRState:
+    out = n.classify(s)
+    if not s.get("followup"):
+        return out
+    prev = (s.get("history") or [{}])[-1]
+    if s.get("carry_refuse") and s.get("role") != "hr_admin":
+        # "그럼 그 사람 승진은 언제야?"처럼 거절한 타인 정보 요청을 지시어로 이어가면 그대로 거절
+        return {**out, "intent": "refuse"}
+    if prev.get("sensitive") and out.get("intent") in ("rule", "both"):
+        # 고충·괴롭힘 상담 뒤 이어지는 질문: 규정 답에 상담 창구 안내를 붙이고 로그는 [민감 주제 문의]로
+        return {**out, "intent": "sensitive"}
+    return out
+
+
 def _generate(s: HRState) -> HRState:
     out = n.generate(s)
     return {**out, **n.normalize_no_evidence({**s, **out})}
 
 
-def run_pipeline(employee_id: str, role: str, question: str, own_name: str = "", dept: str = "") -> HRState:
+def run_pipeline(employee_id: str, role: str, question: str, own_name: str = "", dept: str = "",
+                 history: list[dict] | None = None) -> HRState:
+    """history: 같은 대화의 지난 턴 (app/sessions.py). 없으면 첫 질문으로 처리해요"""
     s: HRState = {
         "employee_id": employee_id,
         "role": role,
         "own_name": own_name,
         "dept": dept,
         "question": question,
+        "history": history or [],
         "started_at": perf_counter(),
     }
     return graph().invoke(s)
