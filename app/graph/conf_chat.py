@@ -42,7 +42,9 @@ def _local_llm():
 def answer(state):
     result = {"conf_active": True, "documents": [], "chunks": [], "tools_used": []}
     try:
-        found = conf_retriever.search(state["employee_id"], state["conf_doc"], nodes.question_text(state))
+        search_question = nodes.question_text(state)
+        period = conf_retriever.period_question(state.get("original_question"), search_question)
+        found = conf_retriever.search(state["employee_id"], state["conf_doc"], search_question, period)
         if not found["authorized"]:
             return {**result, "answer": NO_ACCESS, "kind": "refused", "refusal": "no_access"}
         chunks = found["chunks"]
