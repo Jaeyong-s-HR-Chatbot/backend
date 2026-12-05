@@ -1,6 +1,6 @@
 from datetime import date
 
-from app.graph.conf_retriever import _period_match
+from app.graph.conf_retriever import _period_match, period_question
 
 LABOR_Q2 = {"doc_id": "labor-2026-q2-safety-transcript-v5", "category": "노사", "title": "제2차 (정기) 노사협의회 녹취록"}
 LABOR_Q3 = {"doc_id": "labor-2026-q3-minutes", "category": "노사", "title": "제3차 (정기) 노사협의회 회의록"}
@@ -62,3 +62,18 @@ def test_two_digit_month_is_not_read_as_one_digit():
 def test_month_and_meeting_number_both_apply():
     assert _period_match("6월 제2차 징계위원회 결과", DISCIPLINE_JUN)
     assert not _period_match("8월 제2차 징계위원회 결과", DISCIPLINE_JUN)
+
+
+def test_follow_up_uses_meeting_number_from_current_question():
+    # 멀티턴이 앞 질문을 이어 붙여도, 이번에 쓴 "4차"로 문서를 걸러요
+    joined = "제2차 노사협의회 핵심 의결사항 4차 노사협의회 핵심 의결사항이 뭐였어?"
+    period = period_question("4차 노사협의회 핵심 의결사항이 뭐였어?", joined)
+    assert period == "4차 노사협의회 핵심 의결사항이 뭐였어?"
+    assert not _period_match(period, LABOR_Q2)
+
+
+def test_follow_up_without_period_keeps_joined_question():
+    joined = "제2차 노사협의회 의결사항 충원 얘기도 있었어?"
+    assert period_question("충원 얘기도 있었어?", joined) == joined
+    assert period_question(None, joined) == joined
+    assert _period_match(period_question("충원 얘기도 있었어?", joined), LABOR_Q2)

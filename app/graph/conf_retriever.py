@@ -34,6 +34,21 @@ def _month_match(question, doc):
     return bool(re.search(rf"(?<!\d){month.group(1)}\s*월", doc.get("title") or ""))
 
 
+_PERIOD = re.compile(r"(?<!\d)(1[0-2]|[1-9])\s*월|[1-4]\s*분기|[1-9]\d*\s*차")
+
+
+def period_question(original, question):
+    """회차·분기·달은 사용자가 이번에 쓴 질문에서 먼저 찾아요.
+
+    멀티턴은 앞 대화를 이어 붙여 검색용 질문을 만들어서, 앞 질문의 "제2차"가
+    이번 질문의 "4차"보다 먼저 나올 수 있어요. 이번 질문에 기간이 없을 때만
+    ("그 회의 의결사항은?") 이어 붙인 질문의 기간을 씁니다.
+    """
+    if original and _PERIOD.search(original):
+        return original
+    return question
+
+
 def _period_match(question, doc):
     if not _month_match(question, doc):
         return False
@@ -91,7 +106,7 @@ def _with_neighbors(conn, ids, predicate, params, scores):
     return out
 
 
-def search(emp_id, conf_type, question):
+def search(emp_id, conf_type, question, period_question=None):
     if conf_type not in CATEGORIES:
         raise ValueError("지원하지 않는 기밀문서 분류")
     access_roles = roles.get_roles(emp_id)
@@ -109,7 +124,7 @@ def search(emp_id, conf_type, question):
         authorized = {d["doc_id"]: d for d in docs if modes[d["doc_id"]] != "deny"}
         if not authorized:
             return {"authorized": False, "chunks": [], "documents": [], "hidden": []}
-        permitted = {doc_id: doc for doc_id, doc in authorized.items() if _period_match(question, doc)}
+        permitted = {doc_id: doc for doc_id, doc in authorized.items() if _period_match(period_question or question, doc)}
         if not permitted:
             return {"authorized": True, "chunks": [], "documents": [], "hidden": []}
         full_ids = [doc_id for doc_id in permitted if modes[doc_id] == "full"]
