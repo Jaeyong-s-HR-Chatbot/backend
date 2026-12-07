@@ -19,6 +19,7 @@ from .auth import authenticate, create_token, current_user
 from . import db
 from .graph import forms, retriever
 from .graph.build import run_pipeline
+from .graph.nodes import split_admin_table
 from .schemas import AnswerNote, ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -83,8 +84,10 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         for c in state.get("chunks", []):       # 같은 이름의 근거는 한 번만, 최대 3개
             if len(citations) < 3 and all(x.title != c["citation"] for x in citations):
                 citations.append(Citation(title=c["citation"], chunk_id=c.get("id"), revised=c.get("revised") or None))
+    answer, table = split_admin_table(state.get("answer", ""), state.get("admin_result"))
     return ChatResponse(
-        answer=state.get("answer", ""),
+        answer=answer,
+        table=table,
         citations=citations,
         refused=(kind == "refused"),
         kind=kind,
