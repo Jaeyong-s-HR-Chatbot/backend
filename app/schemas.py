@@ -69,6 +69,15 @@ class AnswerNote(BaseModel):
     tone: Literal["personal", "secure"]
 
 
+class AdminTable(BaseModel):
+    """인사팀 집계 결과 표. 값은 화면에 그대로 찍는 글자예요"""
+    title: str                      # 조회 결과 N건이에요. (조건)
+    columns: list[str]
+    rows: list[list[str]]
+    more: int = 0                   # 건수 중 표에 담지 못한 수
+    footnotes: list[str] = []
+
+
 class ChatResponse(BaseModel):
     answer: str
     citations: list[Citation] = []
@@ -82,6 +91,7 @@ class ChatResponse(BaseModel):
     forms: list[FormRef] = Field(default_factory=list, description="(추가) 제출 서식")
     todos: list[str] = Field(default_factory=list, description="(추가) 챙길 일: 제출 서류·기한·결재")
     notes: list[AnswerNote] = Field(default_factory=list, description="(추가) 답변을 만들 때 쓴 것 표시")
+    table: AdminTable | None = Field(default=None, description="(추가) 인사팀 집계 표. 있으면 answer에는 글자 목록이 빠져요")
 
 
 # ───────────── 인사팀 챗봇 관리 (/admin) ─────────────

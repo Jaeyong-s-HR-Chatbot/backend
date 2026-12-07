@@ -317,30 +317,76 @@ def admin_lookup(s: HRState) -> HRState:
     return {"admin_result": result, "tools_used": [f"admin:{tool}"]}
 
 
+def _admin_head(r: dict) -> str:
+    cond = ", ".join(f"{k} {v}" for k, v in r.get("기준", {}).items())
+    return f"조회 결과 {r.get('건수', len(r.get('표', [])))}건이에요." + (f" ({cond})" if cond else "")
+
+
+def _admin_value(k: str, v) -> str:
+    """사용률·이수율·변화율은 %로"""
+    return f"{v * 100:.1f}%" if k.endswith(("률", "율")) and isinstance(v, float) else f"{v}"
+
+
+def _admin_extras(r: dict) -> tuple[list[str], list[str]]:
+    """목록·표 아래에 붙는 줄: (부서별 요약, 촉진 단계·참고)"""
+    by_dept = ["부서별: " + ", ".join(f"{k} {v}명" for k, v in r["부서별"].items())] if r.get("부서별") else []
+    tail = []
+    if r.get("단계"):
+        tail.append("촉진 단계: " + " · ".join(f"{k} {v}" for k, v in r["단계"].items()))
+    if r.get("주의"):
+        tail.append(f"참고: {r['주의']}")
+    return by_dept, tail
+
+
+def admin_table_data(r: dict) -> dict | None:
+    """화면에 표로 그릴 값. 안내문뿐이거나 행이 없으면 None (글자 답변 그대로)"""
+    rows = r.get("표", [])
+    if r.get("안내") or not rows:
+        return None
+    columns = list(dict.fromkeys(k for row in rows for k in row))
+
+    def cell(k, v):
+        if v is None:
+            return "-"
+        if k != "사번" and isinstance(v, (int, float)) and not k.endswith(("률", "율", "연도")):
+            return f"{int(v):,}" if v == int(v) else f"{v:,}"
+        return _admin_value(k, v)
+
+    by_dept, tail = _admin_extras(r)
+    return {"title": _admin_head(r), "columns": columns,
+            "rows": [[cell(k, row.get(k)) for k in columns] for row in rows],
+            # 명단이 있는 결과는 표가 부서별이고 건수는 인원이라 남은 줄을 세지 않아요
+            "more": 0 if "명단" in r else max(r.get("건수", len(rows)) - len(rows), 0),
+            "footnotes": by_dept + tail}
+
+
 def _admin_table(r: dict, max_rows: int = 10) -> str:
     """집계 결과를 사람이 읽는 목록으로 (값은 DB 그대로)"""
     if r.get("안내"):
         return r["안내"]
     rows = r.get("표", [])
-    cond = ", ".join(f"{k} {v}" for k, v in r.get("기준", {}).items())
-    head = f"조회 결과 {r.get('건수', len(rows))}건이에요." + (f" ({cond})" if cond else "")
+    head = _admin_head(r)
     if not rows:
         return head
-    def cell(k, v):   # 사용률·이수율·변화율은 %로
-        return f"{k} {v * 100:.1f}%" if k.endswith(("률", "율")) and isinstance(v, float) else f"{k} {v}"
-    lines = [head] + ["- " + " · ".join(cell(k, v) for k, v in row.items()) for row in rows[:max_rows]]
-    if r.get("부서별"):
-        lines.append("부서별: " + ", ".join(f"{k} {v}명" for k, v in r["부서별"].items()))
+    by_dept, tail = _admin_extras(r)
+    lines = [head] + ["- " + " · ".join(f"{k} {_admin_value(k, v)}" for k, v in row.items()) for row in rows[:max_rows]]
+    lines += by_dept
     if "명단" in r:      # 표는 부서별, 건수는 명단 인원이라 남은 줄 수를 따로 셈
         if len(rows) > max_rows:
             lines.append(f"…외 {len(rows) - max_rows}개 부서")
     elif r.get("건수", len(rows)) > max_rows:
         lines.append(f"…외 {r.get('건수', len(rows)) - max_rows}건")
-    if r.get("단계"):
-        lines.append("촉진 단계: " + " · ".join(f"{k} {v}" for k, v in r["단계"].items()))
-    if r.get("주의"):
-        lines.append(f"참고: {r['주의']}")
-    return "\n".join(lines)
+    return "\n".join(lines + tail)
+
+
+def split_admin_table(answer: str, r: dict | None) -> tuple[str, dict | None]:
+    """API 응답용: 답변 끝의 글자 목록을 떼고 표 값을 따로 돌려줘요.
+    답변이 그 목록으로 끝나지 않으면(거절 등으로 바뀐 경우) 표를 붙이지 않아요."""
+    table = admin_table_data(r) if r is not None else None
+    text = _admin_table(r) if table else ""
+    if not table or not answer.endswith(text):
+        return answer, None
+    return answer.removesuffix(text).rstrip(), table
 
 
 # ───────────── retrieve: 규정 검색 ─────────────
