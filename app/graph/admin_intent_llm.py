@@ -41,6 +41,8 @@ _EXAMPLES = [
     ("직원들이 챗봇에 요즘 제일 많이 묻는 주제가 뭐야?", "both", "chat_topic_stats"),
     ("박하늘 대리 퇴직연금 운용사랑 적립금 확인해 줘", "both", "pension_status"),
     ("DC형 퇴직연금은 회사가 1년에 얼마 넣어 줘?", "rule", None),
+    ("최유나 대리 어머니 건강보험 피부양자로 올라가 있어?", "both", "family_health_insurance"),
+    ("부모님을 피부양자로 올리려면 어떤 서류가 필요해?", "rule", None),
 ]
 
 
@@ -61,7 +63,8 @@ def _system_prompt() -> str:
 - out_of_scope: 인사 업무와 무관 (IT 장애, 맛집, 드라마, 외부 기관 소식 등). admin_tool은 null.
 - refuse: 특정 직원이 챗봇에 무엇을 물어봤는지, 또는 괴롭힘·성희롱 등을 상담·신고한 사람이 누구인지 물음. admin_tool은 null.
   (직원들이 주로 무엇을 물었는지 같은 주제 집계는 refuse가 아니라 both + chat_topic_stats)
-특정 직원 한 명의 퇴직연금 가입정보(제도·운용사·적립금)를 물으면 both + pension_status입니다 (다른 직원 데이터는 그 도구로만 봄).
+특정 직원 한 명의 퇴직연금 가입정보(제도·운용사·적립금)를 물으면 both + pension_status,
+특정 직원 가족의 건강보험 자격(직장가입자·지역가입자·피부양자)을 물으면 both + family_health_insurance입니다 (다른 직원 데이터는 그 도구로만 봄).
 같은 주제라도 규정만 물으면 rule, 해당하는 사람·인원·금액을 뽑아 달라면 both입니다.
 집계 도구 (이름(인자:형식): 설명):
 {_catalog()}

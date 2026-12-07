@@ -10,6 +10,7 @@ data/
 *.jsonl
 !eval/conf_doc/conf_doc_cases.jsonl
 !eval/holdout/*.jsonl
+!eval/pension_health/*.jsonl
 confidential/rules/org_counts.csv
 models/
 /nli_model/

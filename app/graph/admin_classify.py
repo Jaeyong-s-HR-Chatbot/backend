@@ -19,7 +19,7 @@ import logging
 import re
 from datetime import date, timedelta
 
-from ..tools import PENSION_WORDS   # 퇴직연금 단어 (본인 조회 도구와 같은 단어)
+from ..tools import HEALTH_INS_WORDS, PENSION_WORDS   # 퇴직연금·가족 건강보험 단어 (본인 조회 도구와 같은 단어)
 
 log = logging.getLogger("hr_chat")
 
@@ -75,6 +75,7 @@ SEARCH_HINTS = {
     "long_trip_per_diem_check": "장기 출장 일비 감액 같은 지역 15일 초과",
     "duplicate_condolence_payments": "경조금 중복 지급 금지 같은 경조사",
     "pension_status": "퇴직연금제도 확정급여형 확정기여형 부담금 적립금 운용",
+    "family_health_insurance": "부양가족 국민건강보험 피부양자 등재 가족수당",
 }
 LEAVE_TYPES = ["생리휴가", "보건휴가", "난임치료휴가", "병가", "공가", "청원", "장기재직", "포상휴가", "가족돌봄",
                "배우자출산", "출산전후", "대체휴가", "반차", "연차"]
@@ -254,24 +255,48 @@ def pick_tool(q: str, today: date) -> tuple[str | None, dict]:
 # 퇴직연금 현황 질문 단어 (PENSION_WORDS와 같이 나오면 제도·운용사별 가입 현황)
 PENSION_AGG = ("몇 명", "가입자", "현황", "명단", "운용사별", "사업자별", "제도별", "비율", "인원", "합계", "총액")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])([Ee]1\d{3})(?!\d)")
-# "이서준 퇴직연금", "이서준 과장의 DC형 적립금", "이서준님 IRP". 이름 끝 조사("이서준의")는 떼지 않고 넘겨요:
-# "이수은"처럼 조사 글자로 끝나는 이름이 있어서, 도구가 그 이름이 없을 때만 조사를 떼고 다시 찾아요 (admin_tools.pension_status)
-_PENSION_NAME = re.compile(rf"(?<![가-힣A-Za-z])([가-힣]{{2,4}})\s*(?:{_TITLE}(?:의|은|는|이|가)?)?\s*(?:퇴직연금|DC형|DB형|IRP|적립금|디폴트옵션)")
 _PARTICLE = re.compile(r"(?<=[가-힣]{2})(?:의|은|는|이|가)$")
 _NOT_NAME = {"직원", "사원", "전체", "우리", "회사", "부서", "본인", "저희", "임직원", "재직자", "퇴직자", "가입자", "올해",
-             "작년", "현재", "지금", "개인", "평균", "인사팀", "팀원", "사람", "운용사", "제도", "신규"}
+             "작년", "현재", "지금", "개인", "평균", "인사팀", "팀원", "사람", "운용사", "제도", "신규", "가족", "가족들", "부모님",
+             "배우자", "자녀", "직장", "지역"}
+# 이름과 주제 단어 사이에 올 수 있는 가족 관계 ("이서준 부모님 피부양자", "이서준 과장 배우자의 건강보험")
+_RELATION = r"(?:가족|부모님?|아버지|어머니|아버님|어머님|배우자|아내|남편|자녀|아들|딸|장인|장모|시부모님?)(?:들)?"
 
 
-def _pension_target(q: str) -> dict:
-    """퇴직연금 질문에서 조회할 직원 (사번이 있으면 사번, 아니면 이름). 없으면 {}"""
+def _name_pattern(words: tuple[str, ...]) -> re.Pattern:
+    """'이름 (직함·조사) (가족 관계) 주제 단어' 모양. 이름 끝 조사("이서준의")는 떼지 않고 넘겨요:
+    "이수은"처럼 조사 글자로 끝나는 이름이 있어서, 도구가 그 이름이 없을 때만 조사를 떼고 다시 찾아요 (admin_tools._find_people)"""
+    topic = "|".join(re.escape(w) for w in words)
+    return re.compile(rf"(?<![가-힣A-Za-z])([가-힣]{{2,4}})\s*(?:{_TITLE}(?:의|은|는|이|가)?)?\s*"
+                      rf"(?:{_RELATION}\s*(?:의|은|는|이|가)?\s*)?(?:{topic})")
+
+
+def _person_target(q: str, pattern: re.Pattern, stop_parts: tuple[str, ...] = ()) -> dict:
+    """질문에서 조회할 직원 (사번이 있으면 사번, 아니면 이름). 없으면 {}"""
     m = _EMP_ID.search(q)
     if m:
         return {"emp_id": m.group(1).upper()}
-    for m in _PENSION_NAME.finditer(q):
+    for m in pattern.finditer(q):
         name = re.sub(r"(?<=[가-힣]{2})(?:님|씨)$", "", m.group(1))
-        if not ({name, _PARTICLE.sub("", name)} & _NOT_NAME or any(w in name for w in ("연금", "퇴직", "별"))):
+        if not ({name, _PARTICLE.sub("", name)} & _NOT_NAME or any(w in name for w in stop_parts)):
             return {"name": name}
     return {}
+
+
+# 퇴직연금: "이서준 퇴직연금", "이서준 과장의 DC형 적립금", "이서준님 IRP"
+_PENSION_NAME = _name_pattern(("퇴직연금", "DC형", "DB형", "IRP", "적립금", "디폴트옵션"))
+# 가족 건강보험: 인사팀은 "건강보험"만 써도 자격 질문으로 봐요 (급여 공제 "건강보험료"는 지우고 봄)
+HEALTH_WORDS = (*HEALTH_INS_WORDS, "건강보험", "건보")
+HEALTH_AGG = ("몇 명", "현황", "인원", "비율", "관계별", "합계", "명단")
+_HEALTH_NAME = _name_pattern(HEALTH_WORDS)
+
+
+def _pension_target(q: str) -> dict:
+    return _person_target(q, _PENSION_NAME, ("연금", "퇴직", "별"))
+
+
+def _health_question(q: str) -> str:
+    return q.replace("건강보험료", " ").replace("건보료", " ")
 
 
 def _pick_extra_tool(q: str, today: date, p, start, end, has) -> tuple[str, dict] | None:
@@ -284,6 +309,12 @@ def _pick_extra_tool(q: str, today: date, p, start, end, has) -> tuple[str, dict
     if pension_target:
         return "pension_status", pension_target
 
+    # 가족 건강보험 자격: 특정 직원 가족 (퇴직연금과 같은 이유로 절차 확인보다 먼저)
+    hq = _health_question(q)
+    health_target = _person_target(hq, _HEALTH_NAME, ("보험", "가입", "별")) if any(w in hq for w in HEALTH_WORDS) else {}
+    if health_target:
+        return "family_health_insurance", health_target
+
     # 절차·방법만 묻는 말은 규정 질문 ("명예퇴직 신청 자격이 어떻게 돼?", "전보제한 해제 신청 절차")
     if has("절차", "어떻게", "줄여줘야", "해제", "방법") and not has("명단", "누구", "몇 명", "직원", "사람", "목록"):
         return None
@@ -291,6 +322,8 @@ def _pick_extra_tool(q: str, today: date, p, start, end, has) -> tuple[str, dict
     # 퇴직연금 제도·운용사별 가입 현황 (제도 설명만 물으면 규정 질문)
     if has(*PENSION_WORDS) and has(*PENSION_AGG):
         return "pension_status", {}
+    if any(w in hq for w in HEALTH_WORDS) and has(*HEALTH_AGG) and has("가족", "피부양자", "부모", "배우자", "자녀"):
+        return "family_health_insurance", {}
     # 휴가
     if "연차수당" in q and has("미사용", "예상", "총액", "얼마"):
         return "unused_leave_pay_estimate", {"year": year}

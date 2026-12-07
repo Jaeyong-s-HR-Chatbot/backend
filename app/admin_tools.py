@@ -1033,6 +1033,27 @@ _PENSION_PLAN_SQL = (
 _NAME_PARTICLE = re.compile(r"(?<=[가-힣]{2})(?:의|은|는|이|가)$")   # 분류 규칙이 이름에 붙여 넘긴 조사
 
 
+_NO_PERSON = "그 이름·사번의 직원이 없어요."
+
+
+def _find_people(name: str | None, emp_id: str | None) -> tuple[dict, list[dict]]:
+    """이름·사번 → (조회 조건, 직원 목록). 이름이 같은 직원은 모두. 이름에 조사가 붙어 못 찾으면 떼고 다시 찾아요"""
+    cond = {"사번": emp_id.strip().upper()} if emp_id else {"이름": (name or "").strip()}
+    where = "e.emp_id = %s" if emp_id else "e.name = %s"
+    sql = f"SELECT e.emp_id, e.name, d.dept_name, e.grade, e.status FROM hr.employees e {_DEPT} WHERE {where} ORDER BY e.emp_id"
+    people = db.fetch_all(sql, tuple(cond.values()))
+    if not people and not emp_id and _NAME_PARTICLE.search(cond["이름"]):   # "이서준의" → "이서준"
+        cond = {"이름": _NAME_PARTICLE.sub("", cond["이름"])}
+        people = db.fetch_all(sql, tuple(cond.values()))
+    return cond, people
+
+
+def _same_name_note(out: dict, people: list[dict]) -> dict:
+    if len(people) > 1:
+        out["주의"] = f"이름이 같은 직원이 {len(people)}명이에요. 사번으로 구분해 주세요."
+    return out
+
+
 def _won(v) -> str:
     return f"{int(v):,}원"
 
@@ -1099,20 +1120,10 @@ def pension_status(name: str | None = None, emp_id: str | None = None) -> dict:
     한 사람 조회라 금액·보유상품까지 담아요 (인사팀 전용). 이름이 같은 직원이 여럿이면 모두 사번과 함께 돌려줘요.
     """
     if name or emp_id:
-        cond = {"사번": emp_id.strip().upper()} if emp_id else {"이름": name.strip()}
-        where = "e.emp_id = %s" if emp_id else "e.name = %s"
-        sql = f"SELECT e.emp_id, e.name, d.dept_name, e.grade, e.status FROM hr.employees e {_DEPT} WHERE {where} ORDER BY e.emp_id"
-        people = db.fetch_all(sql, tuple(cond.values()))
-        if not people and not emp_id and _NAME_PARTICLE.search(cond["이름"]):   # "이서준의" → "이서준"
-            cond = {"이름": _NAME_PARTICLE.sub("", cond["이름"])}
-            people = db.fetch_all(sql, tuple(cond.values()))
+        cond, people = _find_people(name, emp_id)
         if not people:
-            return {**_result(cond, []), "주의": "그 이름·사번의 직원이 없어요."}
-        rows = pension_rows(people)
-        out = _result(cond, rows)
-        if len(people) > 1:
-            out["주의"] = f"이름이 같은 직원이 {len(people)}명이에요. 사번으로 구분해 주세요."
-        return out
+            return {**_result(cond, []), "주의": _NO_PERSON}
+        return _same_name_note(_result(cond, pension_rows(people)), people)
     rows = db.fetch_all(
         "SELECT p.plan_type, pr.provider_name, count(*) AS n, sum(p.balance) AS balance FROM pension.pension_plans p "
         "JOIN hr.employees e ON e.emp_id = p.emp_id LEFT JOIN pension.pension_providers pr ON pr.provider_id = p.provider_id "
@@ -1121,6 +1132,55 @@ def pension_status(name: str | None = None, emp_id: str | None = None) -> dict:
               **({"DC적립금합계": int(r["balance"])} if r["plan_type"] == "DC" and r["balance"] is not None else {})}
              for r in rows]
     return _result({"대상": "재직자"}, table, sum(r["n"] for r in rows))
+
+
+# ───────────── 가족 건강보험 자격 ─────────────
+_HEALTH_INS_TYPES = ("직장가입자", "지역가입자", "피부양자")
+_NO_HEALTH_COLUMN = "DB에 가족 건강보험 자격 칸이 아직 없어요 (DB 저장소 deploy/initdb/11_family_health_ins.sql 적용 필요)."
+
+
+def family_health_insurance(name: str | None = None, emp_id: str | None = None) -> dict:
+    """가족 건강보험 자격: 이름·사번을 주면 그 직원 가족의 관계·나이·자격(직장가입자/지역가입자/피부양자)·부양가족 여부, 없으면 관계별 자격 인원
+
+    가족 이름은 돌려주지 않아요 (관계·나이로만). 이름이 같은 직원이 여럿이면 모두 사번과 함께 돌려줘요.
+    """
+    today = date.today()
+    if name or emp_id:
+        cond, people = _find_people(name, emp_id)
+        if not people:
+            return {**_result(cond, []), "주의": _NO_PERSON}
+        ids = [p["emp_id"] for p in people]
+        try:
+            fam = _by_emp("SELECT emp_id, relation, birth_date, is_dependent, health_ins_type FROM hr.family "
+                          "WHERE emp_id IN ({ids}) AND deceased_date IS NULL ORDER BY emp_id, relation, birth_date", ids)
+        except Exception:
+            return {**_result(cond, []), "주의": _NO_HEALTH_COLUMN}
+        rows = []
+        for p in people:
+            for f in fam.get(p["emp_id"], []):
+                birth = _date(f["birth_date"])
+                if birth > today:                    # 출생 예정 자녀
+                    continue
+                rows.append({"사번": p["emp_id"], "직원": p["name"], "관계": f["relation"], "나이": _age(birth, today),
+                             "건강보험": f["health_ins_type"] or "-", "가족수당부양": f["is_dependent"]})
+        out = _result(cond, rows)
+        if not rows:
+            out["주의"] = "등록된 가족이 없어요."
+        return _same_name_note(out, people)
+    try:
+        counts = db.fetch_all(
+            "SELECT f.relation, f.health_ins_type, count(*) AS n FROM hr.family f JOIN hr.employees e ON e.emp_id = f.emp_id "
+            f"WHERE {_ACTIVE} AND f.deceased_date IS NULL AND f.health_ins_type IS NOT NULL "
+            "GROUP BY f.relation, f.health_ins_type")
+    except Exception:
+        return {**_result({}, []), "주의": _NO_HEALTH_COLUMN}
+    by_rel: dict[str, dict] = {}
+    for r in counts:
+        row = by_rel.setdefault(r["relation"], {"관계": r["relation"], **{t: 0 for t in _HEALTH_INS_TYPES}})
+        if r["health_ins_type"] in _HEALTH_INS_TYPES:
+            row[r["health_ins_type"]] += r["n"]
+    table = sorted(by_rel.values(), key=lambda x: -sum(x[t] for t in _HEALTH_INS_TYPES))
+    return _result({"대상": "재직자 가족", "가족수": sum(r["n"] for r in counts)}, table)
 
 
 # ───────────── 등록표 · 실행 ─────────────
@@ -1140,7 +1200,7 @@ ADMIN_TOOLS = {f.__name__: f for f in (
     training_incomplete, dept_training_rate,
     payroll_dept_totals, net_pay_change,
     welfare_points_dept_usage, welfare_points_expiring,
-    pension_status,
+    pension_status, family_health_insurance,
 )}
 
 

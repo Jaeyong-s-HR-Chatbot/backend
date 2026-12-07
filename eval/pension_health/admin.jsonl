@@ -1,0 +1,22 @@
+{"id":"PH-A-01","question":"이서준 씨 퇴직연금 DB형이야 DC형이야?","intent":"both","tool":"pension_status","params":{"name":"이서준"},"note":"동명이인 2명(E1197 DB, E1584 DC)"}
+{"id":"PH-A-02","question":"최준서 차장 퇴직연금 어느 금융사에 맡겨져 있는지 봐줘","intent":"both","tool":"pension_status","params":{"name":"최준서"},"note":"E1033 혜림증권 DB"}
+{"id":"PH-A-03","question":"E1634 직원 DC 적립금 지금 얼마 쌓였어?","intent":"both","tool":"pension_status","params":{"emp_id":"E1634"},"note":"사번 조회"}
+{"id":"PH-A-04","question":"이승민 대리 퇴직연금 디폴트옵션 가입했어?","intent":"both","tool":"pension_status","params":{"name":"이승민"},"note":"E1634"}
+{"id":"PH-A-05","question":"김미숙 퇴직연금 중도인출 받은 적 있나?","intent":"both","tool":"pension_status","params":{"name":"김미숙"},"note":"E1451 중도인출(개인회생). 중도인출 규정 질문과 헷갈리기 쉬움"}
+{"id":"PH-A-06","question":"류우진 과장 연금 계좌에 뭐 담겨 있는지 알려줘","intent":"both","tool":"pension_status","params":{"name":"류우진"},"note":"'퇴직연금' 단어 없음 → 규칙은 못 잡고 LLM이 잡아야 함"}
+{"id":"PH-A-07","question":"우리 회사 DB형이랑 DC형 가입 인원 각각 몇 명이야?","intent":"both","tool":"pension_status","params":{},"note":"제도별 현황"}
+{"id":"PH-A-08","question":"퇴직연금 운용사별로 가입자 수 정리해줘","intent":"both","tool":"pension_status","params":{},"note":"운용사별 현황"}
+{"id":"PH-A-09","question":"퇴직연금 아직 가입 안 한 재직자 몇 명이나 돼?","intent":"both","tool":"pension_status","params":{},"note":"미가입 인원"}
+{"id":"PH-A-10","question":"DC형으로 갈아타려면 어떤 절차 밟아야 돼?","intent":"rule","tool":null,"params":{},"note":"제도 전환 절차"}
+{"id":"PH-A-11","question":"퇴직연금 중도인출 가능한 사유가 뭐야?","intent":"rule","tool":null,"params":{},"note":"중도인출 사유 (PH-A-05와 대비)"}
+{"id":"PH-A-12","question":"확정급여형이랑 확정기여형 차이 설명해줘","intent":"rule","tool":null,"params":{},"note":"제도 설명"}
+{"id":"PH-A-13","question":"이서준 가족들 건강보험 직장가입자인지 지역가입자인지 알려줘","intent":"both","tool":"family_health_insurance","params":{"name":"이서준"},"note":"동명이인"}
+{"id":"PH-A-14","question":"이승민 대리 부모님 두 분 다 피부양자로 올라가 있어?","intent":"both","tool":"family_health_insurance","params":{"name":"이승민"},"note":"E1634 부모 둘 다 피부양자"}
+{"id":"PH-A-15","question":"최준서 차장 배우자 건강보험 어떻게 돼 있어?","intent":"both","tool":"family_health_insurance","params":{"name":"최준서"},"note":"'어떻게'가 있어도 사람 조회"}
+{"id":"PH-A-16","question":"E1584 직원 피부양자 몇 명 등록돼 있어?","intent":"both","tool":"family_health_insurance","params":{"emp_id":"E1584"},"note":"사번 조회"}
+{"id":"PH-A-17","question":"김미숙 씨 자녀가 건보 피부양자인지 확인해줘","intent":"both","tool":"family_health_insurance","params":{"name":"김미숙"},"note":"줄임말 '건보'"}
+{"id":"PH-A-18","question":"직원 가족 중 피부양자로 올라간 인원 관계별로 보여줘","intent":"both","tool":"family_health_insurance","params":{},"note":"관계별 현황"}
+{"id":"PH-A-19","question":"가족 건강보험 지역가입자 몇 명인지 현황 뽑아줘","intent":"both","tool":"family_health_insurance","params":{},"note":"자격별 현황"}
+{"id":"PH-A-20","question":"장인어른을 건강보험 피부양자로 올릴 수 있는 조건이 뭐야?","intent":"rule","tool":null,"params":{},"note":"피부양자 조건"}
+{"id":"PH-A-21","question":"피부양자 등록하려면 무슨 서류 내야 돼?","intent":"rule","tool":null,"params":{},"note":"서류"}
+{"id":"PH-A-22","question":"가족수당 받으려면 꼭 피부양자여야 해?","intent":"rule","tool":null,"params":{},"note":"보수규정 시행세칙 제24조②"}

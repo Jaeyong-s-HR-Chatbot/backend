@@ -101,7 +101,7 @@ def _system_prompt(today: date) -> str:
 우리 회사 인사 규정으로 답하는 질문이면 rule, 공무원·다른 회사 제도나 인사와 무관한 회사 일은 out_of_scope입니다.
 가족수당 금액·내역은 payroll, 부양가족 등록 자료는 family입니다.
 민감 단어만으로 sensitive라 하지 않습니다. 징계 규정이나 "괴롭힘 신고 절차가 어떻게 돼?"처럼 피해 호소 없이 중립적으로 규정·절차만 묻는 것은 rule입니다.
-사용 도구: profile, leave_balance, welfare_points, payroll, family, requests, training, pension(퇴직연금 제도·적립금). 본인 조회가 필요하면 profile을 포함합니다.
+사용 도구: profile, leave_balance, welfare_points, payroll, family(부양가족·가족 건강보험 자격), requests, training, pension(퇴직연금 제도·적립금). 본인 조회가 필요하면 profile을 포함합니다.
 계산 슬롯:
 annual_leave(hire_date, as_of) 또는 service_years;
 overtime(ordinary_wage, base_pay, overtime_hours, night_hours, holiday_hours);
