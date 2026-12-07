@@ -9,6 +9,7 @@
 """
 import inspect
 import json
+import re
 from datetime import date, timedelta
 
 from . import db
@@ -1021,6 +1022,107 @@ def leave_promotion_targets(asof: date | None = None, min_days: float = 1, limit
                     "통보를 실제로 했는지는 DB에 기록이 없어요."}
 
 
+# ───────────── 퇴직연금 (pension 스키마) ─────────────
+_PENSION_PLAN_SQL = (
+    "SELECT p.emp_id, p.plan_type, pr.provider_name, p.enrolled_date, p.balance, p.status, p.default_option, "
+    "irp.provider_name AS irp_provider, p.transferred_date FROM pension.pension_plans p "
+    "LEFT JOIN pension.pension_providers pr ON pr.provider_id = p.provider_id "
+    "LEFT JOIN pension.pension_providers irp ON irp.provider_id = p.irp_provider_id")
+
+
+_NAME_PARTICLE = re.compile(r"(?<=[가-힣]{2})(?:의|은|는|이|가)$")   # 분류 규칙이 이름에 붙여 넘긴 조사
+
+
+def _won(v) -> str:
+    return f"{int(v):,}원"
+
+
+def _by_emp(sql: str, ids: list[str]) -> dict[str, list[dict]]:
+    """emp_id IN (...) 조회 결과를 사번별로 묶어요 (SQL 순서 유지)"""
+    out: dict[str, list[dict]] = {}
+    for r in db.fetch_all(sql.format(ids=", ".join(["%s"] * len(ids))), tuple(ids)):
+        out.setdefault(r["emp_id"], []).append(r)
+    return out
+
+
+def _pension_person(person: dict, plan: dict | None, holdings: list[dict], contrib: list[dict],
+                    severance: list[dict], events: list[dict]) -> dict:
+    row = {**_person(person), "재직상태": person["status"]}
+    if not plan:
+        return {**row, "제도": "기록 없음"}
+    row.update({"제도": plan["plan_type"], "상태": plan["status"]})
+    if plan["plan_type"] == "미가입":            # 2012년 제도 도입 전 입사자 일부: 퇴직금 제도 유지
+        return {**row, "비고": "퇴직연금 미가입(퇴직금 제도)"}
+    row.update({"운용사": plan["provider_name"], "가입일": _d(plan["enrolled_date"])})
+    if plan["plan_type"] == "DC":
+        if plan["balance"] is not None:
+            row["적립금"] = int(plan["balance"])
+        if holdings:
+            row["적립금기준일"] = _d(holdings[0]["as_of_date"])
+            row["보유상품"] = ", ".join(f"{h['fund_name']} {_num(h['weight']):g}%({_won(h['eval_amount'])})" for h in holdings)
+        if plan["default_option"]:
+            row["디폴트옵션"] = "가입" if plan["default_option"] == "Y" else "미가입"
+        if contrib:                              # 최근 연도 부담금 (회사 + 직원 추가납입)
+            c = contrib[0]
+            row["최근부담금"] = f"{c['year']}년 회사 {_won(c['employer_contribution'])} + 추가납입 {_won(c['employee_extra'] or 0)}"
+    if plan["plan_type"] == "DB" and severance:  # DB는 개인 적립금이 없어 퇴직금 추정액 (뷰 기준일 퇴직 가정)
+        sv = severance[0]
+        row["퇴직금추정"] = f"{_won(sv['est_severance'])} ({_d(sv['as_of'])} 퇴직 가정)"
+    if plan["irp_provider"]:
+        row["IRP이전"] = f"{plan['irp_provider']} {_d(plan['transferred_date']) or ''}".strip()
+    if events:
+        row["인출·이전내역"] = "; ".join(
+            f"{_d(e['event_date'])} {e['event_type']}" + (f"({e['reason']})" if e["reason"] else "")
+            + f" {_won(e['amount'])} {e['status']}" for e in events)
+    return row
+
+
+def pension_rows(people: list[dict]) -> list[dict]:
+    """직원 목록(emp_id·name·dept_name·grade·status) → 사람마다 퇴직연금 가입정보 한 줄. 본인 조회(tools.get_pension)도 써요"""
+    ids = [p["emp_id"] for p in people]
+    plans = {k: v[0] for k, v in _by_emp(_PENSION_PLAN_SQL + " WHERE p.emp_id IN ({ids})", ids).items()}
+    holdings = _by_emp("SELECT h.emp_id, pd.fund_name, h.weight, h.eval_amount, h.as_of_date "
+                       "FROM pension.pension_holdings h LEFT JOIN pension.pension_products pd ON pd.fund_code = h.product_id "
+                       "WHERE h.emp_id IN ({ids}) ORDER BY h.emp_id, h.weight DESC, pd.fund_name", ids)
+    contrib = _by_emp("SELECT emp_id, year, employer_contribution, employee_extra FROM pension.pension_contributions "
+                      "WHERE emp_id IN ({ids}) ORDER BY emp_id, year DESC", ids)
+    severance = _by_emp("SELECT emp_id, as_of, est_severance FROM pension.v_db_severance_estimate WHERE emp_id IN ({ids})", ids)
+    events = _by_emp("SELECT emp_id, event_date, event_type, reason, amount, status FROM pension.pension_events "
+                     "WHERE emp_id IN ({ids}) ORDER BY emp_id, event_date", ids)
+    return [_pension_person(p, plans.get(p["emp_id"]), holdings.get(p["emp_id"], []), contrib.get(p["emp_id"], []),
+                            severance.get(p["emp_id"], []), events.get(p["emp_id"], [])) for p in people]
+
+
+def pension_status(name: str | None = None, emp_id: str | None = None) -> dict:
+    """퇴직연금 조회: 이름·사번을 주면 그 직원의 제도(DB/DC)·운용사·가입일·적립금·보유상품·부담금·퇴직금추정, 없으면 제도·운용사별 가입 현황
+
+    한 사람 조회라 금액·보유상품까지 담아요 (인사팀 전용). 이름이 같은 직원이 여럿이면 모두 사번과 함께 돌려줘요.
+    """
+    if name or emp_id:
+        cond = {"사번": emp_id.strip().upper()} if emp_id else {"이름": name.strip()}
+        where = "e.emp_id = %s" if emp_id else "e.name = %s"
+        sql = f"SELECT e.emp_id, e.name, d.dept_name, e.grade, e.status FROM hr.employees e {_DEPT} WHERE {where} ORDER BY e.emp_id"
+        people = db.fetch_all(sql, tuple(cond.values()))
+        if not people and not emp_id and _NAME_PARTICLE.search(cond["이름"]):   # "이서준의" → "이서준"
+            cond = {"이름": _NAME_PARTICLE.sub("", cond["이름"])}
+            people = db.fetch_all(sql, tuple(cond.values()))
+        if not people:
+            return {**_result(cond, []), "주의": "그 이름·사번의 직원이 없어요."}
+        rows = pension_rows(people)
+        out = _result(cond, rows)
+        if len(people) > 1:
+            out["주의"] = f"이름이 같은 직원이 {len(people)}명이에요. 사번으로 구분해 주세요."
+        return out
+    rows = db.fetch_all(
+        "SELECT p.plan_type, pr.provider_name, count(*) AS n, sum(p.balance) AS balance FROM pension.pension_plans p "
+        "JOIN hr.employees e ON e.emp_id = p.emp_id LEFT JOIN pension.pension_providers pr ON pr.provider_id = p.provider_id "
+        f"WHERE {_ACTIVE} GROUP BY p.plan_type, pr.provider_name ORDER BY p.plan_type, count(*) DESC")
+    table = [{"제도": r["plan_type"], "운용사": r["provider_name"] or "-", "인원": r["n"],
+              **({"DC적립금합계": int(r["balance"])} if r["plan_type"] == "DC" and r["balance"] is not None else {})}
+             for r in rows]
+    return _result({"대상": "재직자"}, table, sum(r["n"] for r in rows))
+
+
 # ───────────── 등록표 · 실행 ─────────────
 # 이름 → 함수. 의도 분류(LLM)가 이 중 하나와 인자를 고르면 run_admin_tool이 실행해요.
 ADMIN_TOOLS = {f.__name__: f for f in (
@@ -1038,6 +1140,7 @@ ADMIN_TOOLS = {f.__name__: f for f in (
     training_incomplete, dept_training_rate,
     payroll_dept_totals, net_pay_change,
     welfare_points_dept_usage, welfare_points_expiring,
+    pension_status,
 )}
 
 

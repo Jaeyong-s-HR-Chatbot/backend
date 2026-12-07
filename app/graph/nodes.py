@@ -15,6 +15,7 @@ import httpx
 from .. import config
 from .. import calc_rules
 from ..fake_data import HR_RECORDS
+from ..tools import PENSION_WORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
 from . import forms, multiturn, retriever, search_terms
@@ -130,7 +131,7 @@ _HR_WORDS = [
     "사망", "부고", "이사", "이전비", "입학", "규정", "징계", "근무", "야근", "당직", "승진", "평가",
     "인사", "입사", "가족", "부양", "진단서", "결재", "승인", "소명", "정산", "통상", "시간외", "야간",
     "휴일", "사번", "직급", "직원", "직장", "회사", "팀장", "팀원", "동료", "상사", "관리자", "업무",
-    "대화방", "모욕", "고충", "신청", "노사협의회",
+    "대화방", "모욕", "고충", "신청", "노사협의회", "연금", "IRP", "DC형", "DB형",
 ]
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
@@ -145,7 +146,7 @@ _RULE_FORM = re.compile(
     r"|건가요|는\s*건지|주는지"
 )
 _TOOL_WORDS = ["연차", "휴가 며칠 남", "복지포인트", "복지 포인트", "포인트", "급여", "월급", "실수령", "통상임금", "수당 얼마 나왔",
-               "가족수당", "부양가족", "교육", "이수"]   # app/tools.py의 조회 도구와 같은 단어
+               "가족수당", "부양가족", "교육", "이수", *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어
 
 
 def _strip_personal_identifier_declarations(question: str) -> str:
