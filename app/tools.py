@@ -4,6 +4,7 @@
 - 주민번호·계좌·주소(hr.employee_pii)와 가족 이름은 읽지 않아요.
 - 금액·일수는 DB 값 그대로 돌려주고, 기준일(asof)을 함께 붙여요.
 """
+import re
 from datetime import date
 
 from . import db
@@ -159,7 +160,17 @@ def _year(v) -> int:
     return v.year if hasattr(v, "year") else int(str(v)[:4])
 
 
-_MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
+# 종류를 말하지 않은 '휴가 남은 거'는 연차 잔여로 봐요 ('내휴가 얼마나남았어', '남은 휴가', '휴가 잔여')
+#   가족돌봄·출산·병가처럼 종류를 말하면 leave_history 쪽이에요
+_GENERIC_LEAVE_LEFT = re.compile(r"휴가.{0,8}?(?:남았|남은|남아|잔여)|(?:남은|잔여)\s*휴가")
+_SPECIFIC_LEAVE = ("가족돌봄", "돌봄", "출산", "배출", "생리", "보건", "장기재직", "병가", "청원", "경조", "공가", "육아", "특별휴가", "포상휴가")
+
+
+def asks_annual_leave_left(question: str) -> bool:
+    return bool(_GENERIC_LEAVE_LEFT.search(question)) and not any(t in question for t in _SPECIFIC_LEAVE)
+
+
+_MARRIAGE_BENEFIT =("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
 
 # 본인 출퇴근 기록. '시차출퇴근제'처럼 제도 이름만 있는 질문은 빼려고 '출퇴근' 단독은 넣지 않아요
 ATTENDANCE_WORDS = ("출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
@@ -195,6 +206,8 @@ _TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "
 
 
 def tool_matches(name: str, words: tuple[str, ...], question: str) -> bool:
+    if name == "leave_balance" and asks_annual_leave_left(question):
+        return True
     for phrase in _TOOL_EXCLUDE.get(name, ()):
         question = question.replace(phrase, " ")
     return any(w in question for w in words)
