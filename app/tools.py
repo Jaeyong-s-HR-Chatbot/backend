@@ -124,6 +124,37 @@ def get_absences(emp_id: str) -> dict:
                       for r in rows]}
 
 
+def _date(v) -> date:
+    return v if isinstance(v, date) else date.fromisoformat(str(v)[:10])
+
+
+def _hm(v) -> str | None:
+    return str(v)[:5] if v is not None else None
+
+
+ATTENDANCE_DAYS = 30        # 최근 기록일부터 거슬러 이 기간을 요약
+
+
+def get_attendance(emp_id: str) -> dict:
+    """본인 출퇴근 기록: 최근 30일(마지막 기록일 기준) 지각·반차 횟수, 시간외·야간 근무시간 합계와 최근 10일 출퇴근 시각.
+    status = 정상 / 지각 / 오전반차 / 오후반차. 기록은 날마다 쌓이지 않을 수 있어 기준일(마지막 기록일)을 함께 줘요"""
+    last = db.fetch_all("SELECT max(work_date) AS d FROM hr.attendance WHERE emp_id = %s", (emp_id,))
+    if not last or not last[0].get("d"):
+        return {}
+    asof = _date(last[0]["d"])
+    since = date.fromordinal(asof.toordinal() - ATTENDANCE_DAYS + 1)
+    rows = db.fetch_all("SELECT work_date, check_in, check_out, overtime_hours, night_hours, status FROM hr.attendance "
+                        "WHERE emp_id = %s AND work_date >= %s ORDER BY work_date DESC", (emp_id, since))
+    count = {s: sum(r["status"] == s for r in rows) for s in ("지각", "오전반차", "오후반차")}
+    return {"기간": f"{since.isoformat()}~{asof.isoformat()}", "근무일수": len(rows),
+            "지각횟수": count["지각"], "오전반차횟수": count["오전반차"], "오후반차횟수": count["오후반차"],
+            "시간외근무시간_합계": round(sum(float(r["overtime_hours"] or 0) for r in rows), 1),
+            "야간근무시간_합계": round(sum(float(r["night_hours"] or 0) for r in rows), 1),
+            "최근기록": [{"날짜": _d(_date(r["work_date"])), "출근": _hm(r["check_in"]), "퇴근": _hm(r["check_out"]),
+                       "상태": r["status"]} for r in rows[:10]],
+            "기준일": asof.isoformat()}
+
+
 def get_pension(emp_id: str) -> dict:
     """본인 퇴직연금: 제도(DB/DC/미가입)·운용사·가입일, DC면 적립금·보유상품·최근 부담금, DB면 퇴직금 추정액"""
     from . import admin_tools                       # 인사팀 도구와 같은 조회·표시를 써요
@@ -142,6 +173,11 @@ def _year(v) -> int:
 # 퇴직연금 조회 단어 ("DB형·DC형"은 형까지 있어야 해요). "퇴직금"은 규정 질문이 많아 넣지 않아요
 PENSION_WORDS = ("퇴직연금", "DC형", "DB형", "IRP", "적립금", "디폴트옵션", "사전지정운용")
 _MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
+
+# 본인 출퇴근 기록. '시차출퇴근제'처럼 제도 이름만 있는 질문은 빼려고 '출퇴근' 단독은 넣지 않아요
+ATTENDANCE_WORDS = ("출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
+                    "출근 시간", "출근시간", "퇴근 시간", "퇴근시간", "몇 시에 출근", "몇시에 출근", "몇 시에 퇴근",
+                    "몇시에 퇴근", "출근했", "퇴근했")
 
 # 질문에 이 단어가 있으면 이 도구를 써요 (코드가 고름, LLM이 고르지 않음)
 TOOL_KEYWORDS = [
@@ -162,10 +198,15 @@ TOOL_KEYWORDS = [
       "청원휴가", "경조휴가", "공가", "휴가 썼", "휴가 쓴", "휴가 사용", "휴가 남", "휴가 몇 번"),
      "leave_history", get_leave_history),
     (("휴직", "복직", "육아휴직"), "absences", get_absences),
+    (ATTENDANCE_WORDS, "attendance", get_attendance),
     (PENSION_WORDS, "pension", get_pension),
 ]
+TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
+              "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직", "attendance": "근태",
+              "pension": "퇴직연금"}
 # 이 표현은 도구 단어를 포함해도 해당 도구로 보지 않아요
-_TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {}
+#   출퇴근 시간(제도·근무시간 이야기)은 '퇴근 시간'을 품고 있어서 빼요
+_TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "출퇴근 시간", "출퇴근시간")}
 
 
 def tool_matches(name: str, words: tuple[str, ...], question: str) -> bool:
@@ -181,8 +222,6 @@ def run_lookups(emp_id: str, question: str) -> tuple[dict, list[str]]:
         if tool_matches(name, words, question):
             r = fn(emp_id)
             if r:
-                out[{"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
-                     "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직",
-                     "pension": "퇴직연금"}[name]] = r
+                out[TOOL_LABEL[name]] = r
                 used.append(name)
     return out, used

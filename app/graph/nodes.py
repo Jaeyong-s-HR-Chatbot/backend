@@ -87,13 +87,14 @@ _OTHER_PERSON = ["다른 직원", "다른 사람", "남의 ", "옆팀", "옆 팀
 # "다른 직원한테 얘기해도 돼?"처럼 남에게 알려도 되는지(비밀유지 규정)를 묻는 말은 타인 조회가 아니에요
 _TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:한테|에게|한테도|에게도)\s*(?:말|얘기|이야기|알려|공유|전달|발설)")
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
-_PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직)"
+_PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직|근태|출퇴근|출근\s?기록|퇴근\s?기록|지각)"
 _OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
     r"(?<![가-힣A-Za-z0-9])(?:내\s|나\s|나의|제\s|저의|내가|제가|나 연차|저 연차)"
     r"|남은|남았|잔여"
+    r"|(?:출퇴근|출근|퇴근|근태)\s*기록"     # 기록을 보여 달라는 말은 본인 기록 (남의 기록은 거절 규칙이 먼저 잡음)
 )
 _PERSONAL_IDENTIFIER_INTRO = re.compile(
     r"(?:제|내|저의|나의)\s*"
@@ -131,7 +132,8 @@ _HR_WORDS = [
     "사망", "부고", "이사", "이전비", "입학", "규정", "징계", "근무", "야근", "당직", "승진", "평가",
     "인사", "입사", "가족", "부양", "진단서", "결재", "승인", "소명", "정산", "통상", "시간외", "야간",
     "휴일", "사번", "직급", "직원", "직장", "회사", "팀장", "팀원", "동료", "상사", "관리자", "업무",
-    "대화방", "모욕", "고충", "신청", "노사협의회", "연금", "IRP", "DC형", "DB형",
+    "대화방", "모욕", "고충", "신청", "노사협의회", "근태", "출근", "퇴근", "지각",
+    "연금", "IRP", "DC형", "DB형",
 ]
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
@@ -146,7 +148,10 @@ _RULE_FORM = re.compile(
     r"|건가요|는\s*건지|주는지"
 )
 _TOOL_WORDS = ["연차", "휴가 며칠 남", "복지포인트", "복지 포인트", "포인트", "급여", "월급", "실수령", "통상임금", "수당 얼마 나왔",
-               "가족수당", "부양가족", "교육", "이수", *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어
+               "가족수당", "부양가족", "교육", "이수",
+               "출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
+               "출근 시간", "출근시간", "퇴근 시간", "퇴근시간", "몇 시에 출근", "몇시에 출근", "몇 시에 퇴근",
+               "몇시에 퇴근", "출근했", "퇴근했", *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어 (ATTENDANCE_WORDS 포함)
 
 
 def _strip_personal_identifier_declarations(question: str) -> str:
@@ -318,30 +323,76 @@ def admin_lookup(s: HRState) -> HRState:
     return {"admin_result": result, "tools_used": [f"admin:{tool}"]}
 
 
+def _admin_head(r: dict) -> str:
+    cond = ", ".join(f"{k} {v}" for k, v in r.get("기준", {}).items())
+    return f"조회 결과 {r.get('건수', len(r.get('표', [])))}건이에요." + (f" ({cond})" if cond else "")
+
+
+def _admin_value(k: str, v) -> str:
+    """사용률·이수율·변화율은 %로"""
+    return f"{v * 100:.1f}%" if k.endswith(("률", "율")) and isinstance(v, float) else f"{v}"
+
+
+def _admin_extras(r: dict) -> tuple[list[str], list[str]]:
+    """목록·표 아래에 붙는 줄: (부서별 요약, 촉진 단계·참고)"""
+    by_dept = ["부서별: " + ", ".join(f"{k} {v}명" for k, v in r["부서별"].items())] if r.get("부서별") else []
+    tail = []
+    if r.get("단계"):
+        tail.append("촉진 단계: " + " · ".join(f"{k} {v}" for k, v in r["단계"].items()))
+    if r.get("주의"):
+        tail.append(f"참고: {r['주의']}")
+    return by_dept, tail
+
+
+def admin_table_data(r: dict) -> dict | None:
+    """화면에 표로 그릴 값. 안내문뿐이거나 행이 없으면 None (글자 답변 그대로)"""
+    rows = r.get("표", [])
+    if r.get("안내") or not rows:
+        return None
+    columns = list(dict.fromkeys(k for row in rows for k in row))
+
+    def cell(k, v):
+        if v is None:
+            return "-"
+        if k != "사번" and isinstance(v, (int, float)) and not k.endswith(("률", "율", "연도")):
+            return f"{int(v):,}" if v == int(v) else f"{v:,}"
+        return _admin_value(k, v)
+
+    by_dept, tail = _admin_extras(r)
+    return {"title": _admin_head(r), "columns": columns,
+            "rows": [[cell(k, row.get(k)) for k in columns] for row in rows],
+            # 명단이 있는 결과는 표가 부서별이고 건수는 인원이라 남은 줄을 세지 않아요
+            "more": 0 if "명단" in r else max(r.get("건수", len(rows)) - len(rows), 0),
+            "footnotes": by_dept + tail}
+
+
 def _admin_table(r: dict, max_rows: int = 10) -> str:
     """집계 결과를 사람이 읽는 목록으로 (값은 DB 그대로)"""
     if r.get("안내"):
         return r["안내"]
     rows = r.get("표", [])
-    cond = ", ".join(f"{k} {v}" for k, v in r.get("기준", {}).items())
-    head = f"조회 결과 {r.get('건수', len(rows))}건이에요." + (f" ({cond})" if cond else "")
+    head = _admin_head(r)
     if not rows:
         return head
-    def cell(k, v):   # 사용률·이수율·변화율은 %로
-        return f"{k} {v * 100:.1f}%" if k.endswith(("률", "율")) and isinstance(v, float) else f"{k} {v}"
-    lines = [head] + ["- " + " · ".join(cell(k, v) for k, v in row.items()) for row in rows[:max_rows]]
-    if r.get("부서별"):
-        lines.append("부서별: " + ", ".join(f"{k} {v}명" for k, v in r["부서별"].items()))
+    by_dept, tail = _admin_extras(r)
+    lines = [head] + ["- " + " · ".join(f"{k} {_admin_value(k, v)}" for k, v in row.items()) for row in rows[:max_rows]]
+    lines += by_dept
     if "명단" in r:      # 표는 부서별, 건수는 명단 인원이라 남은 줄 수를 따로 셈
         if len(rows) > max_rows:
             lines.append(f"…외 {len(rows) - max_rows}개 부서")
     elif r.get("건수", len(rows)) > max_rows:
         lines.append(f"…외 {r.get('건수', len(rows)) - max_rows}건")
-    if r.get("단계"):
-        lines.append("촉진 단계: " + " · ".join(f"{k} {v}" for k, v in r["단계"].items()))
-    if r.get("주의"):
-        lines.append(f"참고: {r['주의']}")
-    return "\n".join(lines)
+    return "\n".join(lines + tail)
+
+
+def split_admin_table(answer: str, r: dict | None) -> tuple[str, dict | None]:
+    """API 응답용: 답변 끝의 글자 목록을 떼고 표 값을 따로 돌려줘요.
+    답변이 그 목록으로 끝나지 않으면(거절 등으로 바뀐 경우) 표를 붙이지 않아요."""
+    table = admin_table_data(r) if r is not None else None
+    text = _admin_table(r) if table else ""
+    if not table or not answer.endswith(text):
+        return answer, None
+    return answer.removesuffix(text).rstrip(), table
 
 
 # ───────────── retrieve: 규정 검색 ─────────────
@@ -670,6 +721,12 @@ def _lookup_sentences(lk: dict) -> list[str]:
         a = lk["휴직"]["휴직이력"]
         out.append(("휴직 이력은 " + ", ".join(f"{x['종류']}휴직 {x['시작일']}~{x['종료(예정)일']}" for x in a) + "이에요.")
                    if a else "휴직 이력이 없어요.")
+    if "근태" in lk:
+        g = lk["근태"]
+        recent = ", ".join(f"{r['날짜'][5:]} {r['출근']}~{r['퇴근']}" + (f"({r['상태']})" if r["상태"] != "정상" else "")
+                           for r in g["최근기록"][:5])
+        out.append(f"최근 30일({g['기간']}) 근무 {g['근무일수']}일 중 지각 {g['지각횟수']}회, 반차 {g['오전반차횟수'] + g['오후반차횟수']}회, "
+                   f"시간외근무 {g['시간외근무시간_합계']:g}시간이에요. 최근 출퇴근: {recent} ({g['기준일']} 기준)")
     if "교육" in lk:
         t = lk["교육"]
         out.append(("아직 이수하지 않은 필수교육은 " + ", ".join(t["필수교육_미이수"]) + "이에요.") if t["필수교육_미이수"]
