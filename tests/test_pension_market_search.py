@@ -144,3 +144,15 @@ def test_lookup_sentence_and_note(market_db):
     assert "삼성생명 삼성생명 TDF2045(L001) 기준가 1,145, 1년 수익률 8.1%" in text and "(금융위원회" in text
     labels = [n.label for n in answer_notes({"tools_used": ["profile", "pension_market"]})]
     assert labels == ["실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"]
+
+
+@pytest.mark.parametrize("q", ["김민수 대리 퇴직연금 얼마야?", "김민수 대리 퇴직연금 펀드 수익률 보여줘", "박과장님 퇴직금 얼마 받아?",
+                               "이광수씨 TDF 뭐 들고 있어?", "팀장님 퇴직연금 적립금 알려줘", "E1327 퇴직연금 보여줘", "다른 직원 퇴직연금 얼마야?"])
+def test_other_person_pension_is_refused(q):
+    assert _intent(q) == "refuse"
+
+
+@pytest.mark.parametrize("q,intent", [("신입사원 퇴직연금 가입 기준이 뭐야?", "rule"), ("과장 이상 퇴직연금 제도는?", "rule"),
+                                      ("삼성생명 TDF 펀드 수익률", "lookup")])
+def test_pension_target_words_are_not_other_person(q, intent):
+    assert _intent(q) == intent
