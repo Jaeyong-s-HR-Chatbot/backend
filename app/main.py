@@ -103,7 +103,7 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
 
 
 _TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
-               "requests": "신청 현황", "training": "교육"}
+               "requests": "신청 현황", "training": "교육", "attendance": "근태"}
 
 
 def answer_notes(state: dict) -> list[AnswerNote]:
