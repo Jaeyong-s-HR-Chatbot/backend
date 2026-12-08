@@ -89,6 +89,8 @@ _TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:�
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
 _PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직|근태|출퇴근|출근\s?기록|퇴근\s?기록|지각)"
 _OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
+# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?"). '신입사원'은 사람이 아니라 대상이라 빼요
+_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!신입)[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
@@ -239,7 +241,7 @@ def _classify_rule(s: HRState) -> HRState:
         intent = sensitive         # "sensitive" 또는 규정만 묻는 말("rule")
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
-    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q):
+    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _OTHER_PENSION.search(q):
         intent = "refuse"          # 타인 조회·권한 밖
     elif _OTHER_ORG.search(intent_q) or (
         not any(w in intent_q for w in _HR_WORDS)

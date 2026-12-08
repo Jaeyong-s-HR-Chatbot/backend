@@ -114,3 +114,22 @@ def test_admin_pension_goes_to_db_lookup(q, params):
 ])
 def test_admin_pension_rule_questions_stay_rule(q):
     assert ac.classify_admin(q, TODAY)["intent"] == "rule"
+
+
+# ───────────── 직원이 다른 사람 퇴직연금을 물으면 거절 ─────────────
+def _employee_intent(q: str) -> str:
+    s = {"employee_id": "E1459", "question": q}
+    s.update(nodes.guard(s))
+    return nodes.classify(s)["intent"]
+
+
+@pytest.mark.parametrize("q", ["김민수 대리 퇴직연금 얼마야?", "김민수 대리 퇴직연금 펀드 수익률 보여줘", "박과장님 퇴직금 얼마 받아?",
+                               "이광수씨 TDF 뭐 들고 있어?", "팀장님 퇴직연금 적립금 알려줘", "E1327 퇴직연금 보여줘",
+                               "다른 직원 퇴직연금 얼마야?", "이서준 과장의 DC형 적립금 얼마야"])
+def test_other_person_pension_is_refused(q):
+    assert _employee_intent(q) == "refuse"
+
+
+@pytest.mark.parametrize("q,intent", [("내 퇴직연금 적립금 얼마야?", "lookup"), ("신입사원 퇴직연금 가입 기준이 뭐야?", "rule")])
+def test_own_pension_and_target_words_are_not_refused(q, intent):
+    assert _employee_intent(q) == intent
