@@ -70,6 +70,10 @@ def followup_reason(question: str, history: list[dict]) -> tuple[bool, str]:
         return True, "지시어"
     if CORRECTION.search(q):
         return True, "정정"
+    if history[-1].get("refused"):
+        # 타인 정보라 거절한 질문은 지시어·정정으로 받을 때만 이어가요. 짧거나 주제어가 없다고 이어 붙이면
+        # 거절한 질문이 새 질문 앞에 붙고 거절까지 이어져요 ('팀장 연봉' 거절 뒤 '신혼여행 휴가 며칠이야'도 거절)
+        return False, "직전 거절 · 지시어 없음"
     terms, n = terms_in(q), len(words(q))
     if n <= SHORT_MAX_WORDS:
         if terms and not VAGUE_FRAME.search(q):

@@ -41,6 +41,21 @@ def test_new_question(prev, q):
     assert not mt.is_followup(q, [turn(prev)])
 
 
+@pytest.mark.parametrize("q", ["신혼여행 가려는데 휴가 며칠까지 쓸수있냐", "신혼여행 휴가 며칠이야", "연차는?"])
+def test_after_refused_turn_new_question_is_not_glued(q):
+    """타인 정보 거절 뒤 지시어 없는 질문은 새 질문: 거절한 질문이 붙거나 거절이 이어지지 않아요"""
+    h = [turn("우리 팀장 연봉이 나보다 많아?", refused=True)]
+    assert mt.followup_reason(q, h) == (False, "직전 거절 · 지시어 없음")
+    assert mt.contextualize({"question": q, "history": h}, fake_mask) == {
+        "followup": False, "followup_reason": "직전 거절 · 지시어 없음"}
+
+
+@pytest.mark.parametrize("q", ["그럼 그 사람 승진은 언제야?", "아 팀장 말고 부장"])
+def test_after_refused_turn_deictic_still_carries_refuse(q):
+    out = mt.contextualize({"question": q, "history": [turn("우리 팀장 연봉이 나보다 많아?", refused=True)]}, fake_mask)
+    assert out["followup"] and out["carry_refuse"]
+
+
 def test_first_question_is_never_followup():
     assert mt.followup_reason("그럼 배우자는?", []) == (False, "첫 질문")
 
