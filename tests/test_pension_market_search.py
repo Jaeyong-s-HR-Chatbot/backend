@@ -1,0 +1,146 @@
+"""실제 퇴직연금 공시 펀드 검색 (market_search, 2026-12-08 추가).
+
+hr_db가 pension_market.market_funds에 금융위원회 퇴직연금기본정보(보험사 특별계정 펀드)를 매일 적재해요.
+- 퇴직연금 펀드·TDF·보험사 펀드를 물으면 lookup + pension_market 도구 (본인 자료가 아니어도)
+- 보험사 이름의 '삼성·현대'를 다른 조직 제도로 보지 않음
+- 퇴직연금 제도·중도인출·내 적립금 질문은 상품 검색으로 보지 않음
+- 결과는 출처·기준일과 함께 사실만, 추천 표현은 막음
+"""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app import config, db, market_search, tools
+from app.graph import nodes
+
+
+def _row(code, name, company, ret_1y, last=date(2026, 11, 30), nav="1000", ret_1m="0.01", ret_3y=None):
+    return {"fund_code": code, "fund_name": name, "company_name": company, "last_price_date": last,
+            "last_nav": Decimal(nav), "ret_1m": Decimal(ret_1m), "ret_3m": Decimal("0.02"),
+            "ret_1y": None if ret_1y is None else Decimal(ret_1y), "ret_3y": ret_3y}
+
+
+ROWS = [
+    _row("L001", "삼성생명 TDF2045", "삼성생명", "0.081", nav="1145"),
+    _row("L002", "삼성생명 TDF2030", "삼성생명", "0.042"),
+    _row("N001", "삼성화재 TDF2045", "삼성화재", "-0.0087"),
+    _row("L003", "퇴직플랜 글로벌성장(주식)", "미래에셋생명", "-0.1289"),
+    _row("L004", "퇴직플랜 달러MMF형UH(채권)", "미래에셋생명", "-0.0558"),
+    _row("N002", "실적배당형", "현대해상", "0.2106"),
+    _row("N003", "실적배당형", "현대해상", None, last=date(2026, 6, 30)),
+]
+
+
+@pytest.fixture
+def market_db(monkeypatch):
+    calls = []
+
+    def fetch_all(sql, params=()):
+        calls.append(sql)
+        assert "pension_market.market_funds" in sql and params == ()
+        return [dict(r) for r in ROWS]
+    monkeypatch.setattr(db, "fetch_all", fetch_all)
+    return calls
+
+
+def test_search_by_insurer_and_name_word(market_db):
+    m = market_search.search("삼성생명 TDF 펀드 수익률 보여줘")
+    assert [p["펀드코드"] for p in m["상품"]] == ["L002", "L001"]
+    assert m["기준일"] == "2026-11-30" and m["출처"] == market_search.SOURCE
+    assert m["상품"][1]["수익률(%)"]["1년"] == 8.1 and m["상품"][1]["기준가"] == 1145.0
+    assert "추천요청" not in m
+
+
+def test_short_insurer_name_matches_all_of_that_group(market_db):
+    m = market_search.search("삼성 TDF2045 수익률")
+    assert {p["펀드코드"] for p in m["상품"]} == {"L001", "N001"} and m["검색조건"]["이름 단어"] == ["TDF", "2045"]
+
+
+def test_threshold_and_order(market_db):
+    m = market_search.search("퇴직연금 펀드 중 1년 수익률 4% 이상인 것 높은 순으로")
+    assert [p["펀드코드"] for p in m["상품"]] == ["N002", "L001", "L002"]
+    assert m["검색조건"]["수익률 기준"] == "1년 4% 이상" and m["검색조건"]["정렬"] == "1년 수익률 높은 순"
+
+
+def test_stale_fund_is_marked(market_db):
+    m = market_search.search("현대해상 퇴직연금 펀드")
+    assert [p.get("비고") for p in m["상품"]] == [None, "최근 공시 없음"]
+
+
+def test_stale_fund_goes_last_when_sorted(market_db, monkeypatch):
+    rows = ROWS + [_row("L009", "퇴직연금성장주식형", "한화생명", "0.79", last=date(2026, 7, 31))]
+    monkeypatch.setattr(db, "fetch_all", lambda sql, params=(): [dict(r) for r in rows])
+    m = market_search.search("퇴직연금 펀드 1년 수익률 높은 순")
+    assert [p["펀드코드"] for p in m["상품"]][-3:] == ["L003", "L009", "N003"]   # 최근 공시 있는 펀드 → 없는 펀드(수익률 순)
+
+
+def test_no_match_and_missing_table(market_db, monkeypatch):
+    m = market_search.search("교보생명 TDF 펀드")
+    assert m["검색건수"] == 0 and "조건에 맞는 실제 퇴직연금 펀드가 없어요" in market_search.sentence(m)
+
+    def broken(sql, params=()):
+        raise RuntimeError("relation does not exist")
+    monkeypatch.setattr(db, "fetch_all", broken)
+    assert "불러올 수 없어요" in market_search.search("TDF 펀드")["오류"]
+
+
+def test_recommend_request_states_facts_only(market_db):
+    m = market_search.search("퇴직연금 TDF 펀드 추천해줘")
+    text = market_search.sentence(m)
+    assert text.startswith("추천은 하지 않아요") and "2026-11-30 기준" in text and "과거 수익률은 미래 수익을 보장하지 않아요" in text
+
+
+@pytest.mark.parametrize("q", ["퇴직연금 펀드 수익률 보여줘", "TDF 상품 뭐 있어?", "삼성생명 펀드 수익률", "퇴직연금 상품 목록",
+                               "현대해상 실적배당형 기준가"])
+def test_keywords_pick_pension_market(q):
+    assert "pension_market" in [n for words, n, _ in tools.TOOL_KEYWORDS if tools.tool_matches(n, words, q)]
+
+
+@pytest.mark.parametrize("q", ["퇴직연금 중도인출 조건이 뭐야?", "퇴직연금 DC형으로 변경하려면 어떻게 해?", "국민연금 수익률 알려줘",
+                               "퇴직금 지급 기준이 뭐야?", "연차 몇 개 남았어?"])
+def test_pension_rule_questions_are_not_market(q):
+    assert not market_search.is_market_question(q)
+
+
+def test_run_lookups_passes_question(market_db, monkeypatch):
+    monkeypatch.setattr(tools, "get_profile", lambda emp_id: {"부서": "테스트"})
+    data, used = tools.run_lookups("E1459", "삼성생명 TDF 펀드 보여줘")
+    assert used == ["profile", "pension_market"] and data["퇴직연금상품"]["검색건수"] == 2
+
+
+def _intent(q: str) -> str:
+    s = {"employee_id": "E1459", "question": q}
+    s.update(nodes.guard(s))
+    return nodes.classify(s)["intent"]
+
+
+@pytest.mark.parametrize("q", ["퇴직연금 TDF 펀드 수익률 보여줘", "삼성생명 퇴직연금 펀드 뭐 있어?", "현대해상 펀드 1년 수익률",
+                               "TDF2045 기준가 알려줘", "퇴직연금 펀드 추천해줘"])
+def test_market_question_is_lookup(q):
+    assert _intent(q) == "lookup"
+
+
+@pytest.mark.parametrize("q,intent", [("퇴직연금 중도인출 조건이 뭐야?", "rule"), ("삼성전자 육아휴직 제도는 어때?", "out_of_scope")])
+def test_other_pension_and_org_questions_unchanged(q, intent):
+    assert _intent(q) == intent
+
+
+def test_answer_with_recommend_words_is_replaced(market_db, monkeypatch):
+    m = market_search.search("삼성생명 TDF 펀드")
+    s = {"intent": "lookup", "lookup": {"퇴직연금상품": m}, "chunks": [], "question": "삼성생명 TDF 펀드"}
+    monkeypatch.setattr(config, "USE_FAKE_LLM", False)
+    monkeypatch.setattr(nodes, "_llm_answer", lambda s: "삼성생명 TDF2045를 추천드려요. 수익률이 높아 유리해요.")
+    answer = nodes.generate(s)["answer"]
+    assert "추천드려요" not in answer and answer.startswith("조건에 맞는 실제 퇴직연금 펀드는 2개예요")
+    assert "MARKET_RULES" and nodes.MARKET_RULES in nodes._system_prompt(s)
+    assert nodes.MARKET_RULES not in nodes._system_prompt({"lookup": {"연차": {}}})
+
+
+def test_lookup_sentence_and_note(market_db):
+    from app.main import answer_notes
+    m = market_search.search("삼성생명 TDF2045")
+    text = nodes._lookup_sentences({"퇴직연금상품": m})[0]
+    assert "삼성생명 삼성생명 TDF2045(L001) 기준가 1,145, 1년 수익률 8.1%" in text and "(금융위원회" in text
+    labels = [n.label for n in answer_notes({"tools_used": ["profile", "pension_market"]})]
+    assert labels == ["실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"]

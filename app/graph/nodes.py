@@ -14,6 +14,7 @@ import httpx
 
 from .. import config
 from .. import calc_rules
+from .. import market_search
 from ..fake_data import HR_RECORDS
 from ..tools import PENSION_WORDS
 from ..masking import mask_answer, mask_text, pseudonymize
@@ -243,6 +244,8 @@ def _classify_rule(s: HRState) -> HRState:
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
     elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _OTHER_PENSION.search(q):
         intent = "refuse"          # 타인 조회·권한 밖
+    elif not is_self and market_search.is_market_question(intent_q):
+        intent = "lookup"          # 실제 퇴직연금 공시 펀드 검색 (보험사 이름에 '삼성·현대'가 있어 다른 조직 판단보다 먼저)
     elif _OTHER_ORG.search(intent_q) or (
         not any(w in intent_q for w in _HR_WORDS)
         and not _PERSONAL_MASK_TAG.search(q)   # 개인정보 소개 문장은 기존대로 (질문 없음 처리)
@@ -687,9 +690,18 @@ G. 문서를 가리킬 때는 근거 머리말 [ ]에 적힌 문서 이름과 �
 H. 금액·인원·기간 같은 숫자는 근거에 적힌 표현 그대로 쓰세요. 한글로 적힌 숫자를 아라비아 숫자로 바꾸지 마세요."""
 
 
+# 실제 퇴직연금 펀드 검색 결과가 [조회 결과]에 있을 때만 덧붙이는 규칙
+MARKET_RULES = """
+[퇴직연금 상품 검색 규칙] [조회 결과]의 퇴직연금상품은 실제 공시 자료를 조건으로 거른 결과예요.
+A. 결과에 있는 펀드명·보험사·기준가·수익률·기준일만 그대로 쓰세요. 결과에 없는 펀드나 숫자를 지어내지 마세요.
+B. 추천·권유·평가 표현(추천, 유망, 유리, 좋은 선택, 가입하세요, 사세요 등)을 쓰지 마세요. 추천을 물어도 특정 상품을 고르지 말고 조건에 맞는 공시 사실만 알려 주세요.
+C. 답 끝에 출처와 기준일을 괄호로 적고, 안내 문장(과거 수익률은 미래 수익을 보장하지 않음)을 덧붙이세요."""
+
+
 def _system_prompt(s: HRState) -> str:
-    """기밀문서 답변(conf_chat이 conf_hidden을 넣어 부름)이면 회의 기록 규칙을 덧붙여요"""
-    return SYSTEM_PROMPT + CONF_RULES if s.get("conf_hidden") is not None else SYSTEM_PROMPT
+    """기밀문서 답변(conf_chat이 conf_hidden을 넣어 부름)이면 회의 기록 규칙을, 실제 퇴직연금 펀드 검색이면 검색 규칙을 덧붙여요"""
+    prompt = SYSTEM_PROMPT + CONF_RULES if s.get("conf_hidden") is not None else SYSTEM_PROMPT
+    return prompt + MARKET_RULES if "퇴직연금상품" in (s.get("lookup") or {}) else prompt
 
 
 def _won(n):
@@ -723,6 +735,8 @@ def _lookup_sentences(lk: dict) -> list[str]:
         a = lk["휴직"]["휴직이력"]
         out.append(("휴직 이력은 " + ", ".join(f"{x['종류']}휴직 {x['시작일']}~{x['종료(예정)일']}" for x in a) + "이에요.")
                    if a else "휴직 이력이 없어요.")
+    if "퇴직연금상품" in lk:
+        out.append(market_search.sentence(lk["퇴직연금상품"]))
     if "근태" in lk:
         g = lk["근태"]
         recent = ", ".join(f"{r['날짜'][5:]} {r['출근']}~{r['퇴근']}" + (f"({r['상태']})" if r["상태"] != "정상" else "")
@@ -837,6 +851,9 @@ def _plain(text: str) -> str:
 
 def generate(s: HRState) -> HRState:
     answer = _plain(_fake_answer(s) if config.USE_FAKE_LLM else _llm_answer(s))
+    market = (s.get("lookup") or {}).get("퇴직연금상품")
+    if market and market_search.BANNED.search(answer):   # 추천으로 읽힐 표현이 섞이면 조회 결과 문장으로 바꿈
+        answer = market_search.sentence(market)
     if s.get("admin_result") is not None:          # 인사팀 집계 표는 LLM이 아니라 코드가 그대로 붙임
         answer = f"{answer}\n\n{_admin_table(s['admin_result'])}".strip()
     return {"answer": answer}

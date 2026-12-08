@@ -112,6 +112,8 @@ def answer_notes(state: dict) -> list[AnswerNote]:
     labels = [_TOOL_LABEL[t] for t in dict.fromkeys(state.get("tools_used") or []) if t in _TOOL_LABEL]
     if labels:
         notes.append(AnswerNote(label=f"본인 {'·'.join(labels)} 조회 반영", tone="personal"))
+    if "pension_market" in (state.get("tools_used") or []):
+        notes.append(AnswerNote(label="실제 공시 퇴직연금 상품 검색 반영 (금융위원회)", tone="personal"))
     if any(d.get("view") == "redacted" for d in state.get("documents") or []):
         notes.append(AnswerNote(label="권한에 따라 기밀문서 일부 가림", tone="secure"))
     return notes

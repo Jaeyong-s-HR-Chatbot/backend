@@ -6,7 +6,7 @@
 """
 from datetime import date
 
-from . import db
+from . import db, market_search
 
 
 def _d(v):
@@ -200,16 +200,24 @@ TOOL_KEYWORDS = [
     (("휴직", "복직", "육아휴직"), "absences", get_absences),
     (ATTENDANCE_WORDS, "attendance", get_attendance),
     (PENSION_WORDS, "pension", get_pension),
+    # 실제 퇴직연금 공시 펀드 검색 (본인 자료가 아니라 질문 조건으로 찾음, market_search.is_market_question이 판단)
+    ((), "pension_market", market_search.search),
 ]
 TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
               "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직", "attendance": "근태",
-              "pension": "퇴직연금"}
+              "pension": "퇴직연금", "pension_market": "퇴직연금상품"}
 # 이 표현은 도구 단어를 포함해도 해당 도구로 보지 않아요
 #   출퇴근 시간(제도·근무시간 이야기)은 '퇴근 시간'을 품고 있어서 빼요
 _TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "출퇴근 시간", "출퇴근시간")}
 
 
+# 사번이 아니라 질문으로 찾는 도구
+_QUESTION_TOOLS = {"pension_market"}
+
+
 def tool_matches(name: str, words: tuple[str, ...], question: str) -> bool:
+    if name == "pension_market":
+        return market_search.is_market_question(question)
     for phrase in _TOOL_EXCLUDE.get(name, ()):
         question = question.replace(phrase, " ")
     return any(w in question for w in words)
@@ -220,7 +228,7 @@ def run_lookups(emp_id: str, question: str) -> tuple[dict, list[str]]:
     out, used = {"기본정보": get_profile(emp_id)}, ["profile"]
     for words, name, fn in TOOL_KEYWORDS:
         if tool_matches(name, words, question):
-            r = fn(emp_id)
+            r = fn(question) if name in _QUESTION_TOOLS else fn(emp_id)
             if r:
                 out[TOOL_LABEL[name]] = r
                 used.append(name)
