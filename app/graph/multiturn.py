@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import re
 
+from ..market_search import is_market_question
+
 # ───────────── 후속 판별 신호 ─────────────
 # 지시어·접속어. "그날"처럼 한 문장 안에서 앞말을 받는 말은 일부러 뺐어요.
 DEICTIC = re.compile(
@@ -70,6 +72,11 @@ def followup_reason(question: str, history: list[dict]) -> tuple[bool, str]:
         return True, "지시어"
     if CORRECTION.search(q):
         return True, "정정"
+    prev = user_questions(history)
+    if is_market_question(q) and not (prev and is_market_question(prev[-1])):
+        # 인사 질문 뒤에 온 펀드 검색은 새 질문이에요. 이어 붙이면 '내 연차 삼성생명 TDF 펀드 수익률'이 되어
+        # 본인 조회로 분류되고 펀드 검색이 안 돌아요. 직전도 펀드 검색이면 'TDF는?'처럼 이어 갈 수 있게 아래 규칙으로
+        return False, "펀드 검색 질문"
     if history[-1].get("refused"):
         # 타인 정보라 거절한 질문은 지시어·정정으로 받을 때만 이어가요. 짧거나 주제어가 없다고 이어 붙이면
         # 거절한 질문이 새 질문 앞에 붙고 거절까지 이어져요 ('팀장 연봉' 거절 뒤 '신혼여행 휴가 며칠이야'도 거절)
@@ -81,7 +88,6 @@ def followup_reason(question: str, history: list[dict]) -> tuple[bool, str]:
         return True, "짧은 질문"
     if not terms:
         return (True, "주제어 없음") if n <= NO_TERM_MAX_WORDS else (False, "길고 주제어 없음")
-    prev = user_questions(history)
     if prev and terms & terms_in(prev[-1]):
         return True, "직전 질문과 주제어 겹침"
     return False, "새 질문"

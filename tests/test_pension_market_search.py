@@ -88,7 +88,7 @@ def test_no_match_and_missing_table(market_db, monkeypatch):
 def test_recommend_request_states_facts_only(market_db):
     m = market_search.search("퇴직연금 TDF 펀드 추천해줘")
     text = market_search.sentence(m)
-    assert text.startswith("추천은 하지 않아요") and "2026-11-30 기준" in text and "과거 수익률은 미래 수익을 보장하지 않아요" in text
+    assert text.startswith("추천은 하지 않아요") and "2026-11-30 기준" in text and "과거 수익률은 미래 수익을 보장하지 않고" in text
 
 
 @pytest.mark.parametrize("q", ["퇴직연금 펀드 수익률 보여줘", "TDF 상품 뭐 있어?", "삼성생명 펀드 수익률", "퇴직연금 상품 목록",
@@ -141,7 +141,7 @@ def test_lookup_sentence_and_note(market_db):
     from app.main import answer_notes
     m = market_search.search("삼성생명 TDF2045")
     text = nodes._lookup_sentences({"퇴직연금상품": m})[0]
-    assert "삼성생명 삼성생명 TDF2045(L001) 기준가 1,145, 1년 수익률 8.1%" in text and "(금융위원회" in text
+    assert "1. 삼성생명 TDF2045 · 1년 수익률 8.1% · 기준가 1,145\n" in text and "출처: 금융위원회" in text
     labels = [n.label for n in answer_notes({"tools_used": ["profile", "pension_market"]})]
     assert labels == ["실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"]
 

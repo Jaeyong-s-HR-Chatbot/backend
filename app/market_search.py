@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 SOURCE = "금융위원회 퇴직연금기본정보(공공데이터포털), 보험사 특별계정 펀드"
 NOTICE = ("공시 자료를 조건으로 거른 사실만 보여 드려요. 특정 상품을 추천하지 않으며, 과거 수익률은 미래 수익을 보장하지 않아요. "
           "회사 퇴직연금 사업자가 판매하는 상품인지는 이 자료로 확인할 수 없어요.")
+SHORT_NOTICE = "추천이 아닌 공시 사실이에요. 과거 수익률은 미래 수익을 보장하지 않고, 회사 퇴직연금 사업자가 파는 상품인지는 이 자료로 알 수 없어요."
 SHOW = 10          # 답변에 넣는 최대 펀드 수
 STALE_DAYS = 30    # 전체 기준일보다 이만큼 이상 오래된 펀드는 '최근 공시 없음' 표시
 
@@ -150,20 +151,25 @@ def search(question: str) -> dict:
 
 
 def sentence(m: dict) -> str:
-    """검색 결과를 문장으로 (가짜 LLM용, 그리고 LLM 답에 추천 표현이 섞였을 때 대신 쓰는 답)"""
+    """검색 결과를 답으로 (가짜 LLM용, 그리고 LLM 답에 추천 표현이 섞였을 때 대신 쓰는 답).
+    화면은 줄바꿈을 그대로 보여 줘서, 펀드는 한 줄에 하나씩 번호를 붙여요"""
     if m.get("오류"):
         return m["오류"]
-    tail = f"({m['출처']}, {m['기준일']} 기준)"
-    head = (m["추천요청"] + " ") if m.get("추천요청") else ""
+    tail = f"출처: 금융위원회 퇴직연금기본정보 · {m['기준일']} 기준\n{SHORT_NOTICE}"
+    head = (m["추천요청"] + "\n\n") if m.get("추천요청") else ""
     if not m["검색건수"]:
-        return f"{head}조건에 맞는 실제 퇴직연금 펀드가 없어요. {tail}"
+        return f"{head}조건에 맞는 실제 퇴직연금 펀드가 없어요.\n\n{tail}"
     period = m["검색조건"]["수익률 기간"]
-    items = "; ".join(
-        f"{p['보험사']} {p['펀드명']}({p['펀드코드']}) 기준가 {p['기준가']:,g}, {period} 수익률 "
-        + (f"{p['수익률(%)'][period]:g}%" if period in p["수익률(%)"] else "계산 불가") + (f" [{p['비고']}]" if p.get("비고") else "")
-        for p in m["상품"])
-    more = f", 그중 {m['보여준건수']}개를 보여 드려요" if m["보여준건수"] < m["검색건수"] else ""
-    return f"{head}조건에 맞는 실제 퇴직연금 펀드는 {m['검색건수']}개예요{more}: {items}. {tail} {NOTICE}"
+    lines = []
+    for i, p in enumerate(m["상품"], 1):
+        name = p["펀드명"] if p["펀드명"].startswith(p["보험사"]) else f"{p['보험사']} {p['펀드명']}"
+        ret = f"{p['수익률(%)'][period]:g}%" if period in p["수익률(%)"] else "계산 불가"
+        nav = f" · 기준가 {p['기준가']:,g}" if p["기준가"] is not None else ""
+        lines.append(f"{i}. {name} · {period} 수익률 {ret}{nav}" + (f" ({p['비고']})" if p.get("비고") else ""))
+    order = m["검색조건"].get("정렬")
+    more = f" {order}으로 {m['보여준건수']}개만 보여 드려요." if order and m["보여준건수"] < m["검색건수"] else (
+        f" {m['보여준건수']}개만 보여 드려요." if m["보여준건수"] < m["검색건수"] else "")
+    return f"{head}조건에 맞는 실제 퇴직연금 펀드는 {m['검색건수']}개예요.{more}\n\n" + "\n".join(lines) + f"\n\n{tail}"
 
 
 # LLM 답에 이런 말이 있으면 추천으로 읽힐 수 있어 고정 문장으로 바꿔요
