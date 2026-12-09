@@ -11,6 +11,9 @@ from pathlib import Path
 import pytest
 
 HR_CSV = Path(__file__).resolve().parents[2] / "DB" / "data" / "hr"
+PENSION_CSV = HR_CSV.parent / "pension" / "build"
+PENSION_TABLES = ["pension_plans", "pension_providers", "pension_products", "pension_holdings", "pension_contributions",
+                  "pension_events"]
 HR_TABLES = ["employees", "departments", "leave_balance", "leave_history", "requests", "absence_history",
              "hr_history", "training", "payroll", "welfare_points", "family", "business_trips", "audit_log"]
 _INT = re.compile(r"-?\d+")
@@ -40,6 +43,19 @@ def hr_sqlite():
         cols = rows[0]
         con.execute(f"CREATE TABLE hr.{t} ({', '.join(cols)})")
         con.executemany(f"INSERT INTO hr.{t} VALUES ({', '.join('?' * len(cols))})", [[_val(v) for v in r] for r in rows[1:]])
+    con.execute("ATTACH DATABASE ':memory:' AS pension")
+    for t in PENSION_TABLES:
+        path = PENSION_CSV / f"{t}.csv"
+        if not path.is_file():
+            continue
+        with open(path, encoding="utf-8-sig") as f:
+            rows = list(csv.reader(f))
+        con.execute(f"CREATE TABLE pension.{t} ({', '.join(rows[0])})")
+        con.executemany(f"INSERT INTO pension.{t} VALUES ({', '.join('?' * len(rows[0]))})",
+                        [[_val(v) for v in r] for r in rows[1:]])
+    # 퇴직금 추정 뷰는 CSV가 없어 시험용 한 줄만 (E1033: 팀 골든셋 DB형 인물)
+    con.execute("CREATE TABLE pension.v_db_severance_estimate (emp_id, as_of, est_severance)")
+    con.execute("INSERT INTO pension.v_db_severance_estimate VALUES ('E1033', '2026-11-19', 185597180)")
     con.row_factory = sqlite3.Row
     yield con
     con.close()

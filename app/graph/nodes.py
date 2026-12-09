@@ -15,6 +15,7 @@ import httpx
 from .. import config
 from .. import calc_rules
 from ..fake_data import HR_RECORDS
+from ..tools import PENSION_WORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
 from . import forms, multiturn, retriever, search_terms
@@ -88,6 +89,8 @@ _TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:�
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
 _PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직|근태|출퇴근|출근\s?기록|퇴근\s?기록|지각)"
 _OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
+# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?"). '신입사원'은 사람이 아니라 대상이라 빼요
+_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!신입)[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
@@ -132,6 +135,7 @@ _HR_WORDS = [
     "인사", "입사", "가족", "부양", "진단서", "결재", "승인", "소명", "정산", "통상", "시간외", "야간",
     "휴일", "사번", "직급", "직원", "직장", "회사", "팀장", "팀원", "동료", "상사", "관리자", "업무",
     "대화방", "모욕", "고충", "신청", "노사협의회", "근태", "출근", "퇴근", "지각",
+    "연금", "IRP", "DC형", "DB형",
 ]
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
@@ -149,7 +153,7 @@ _TOOL_WORDS = ["연차", "휴가 며칠 남", "복지포인트", "복지 포인�
                "가족수당", "부양가족", "교육", "이수",
                "출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
                "출근 시간", "출근시간", "퇴근 시간", "퇴근시간", "몇 시에 출근", "몇시에 출근", "몇 시에 퇴근",
-               "몇시에 퇴근", "출근했", "퇴근했"]   # app/tools.py의 조회 도구와 같은 단어 (ATTENDANCE_WORDS 포함)
+               "몇시에 퇴근", "출근했", "퇴근했", *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어 (ATTENDANCE_WORDS 포함)
 
 
 def _strip_personal_identifier_declarations(question: str) -> str:
@@ -237,7 +241,7 @@ def _classify_rule(s: HRState) -> HRState:
         intent = sensitive         # "sensitive" 또는 규정만 묻는 말("rule")
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
-    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q):
+    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _OTHER_PENSION.search(q):
         intent = "refuse"          # 타인 조회·권한 밖
     elif _OTHER_ORG.search(intent_q) or (
         not any(w in intent_q for w in _HR_WORDS)
