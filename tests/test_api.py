@@ -311,6 +311,22 @@ def test_other_name_with_title_refused():
     assert r["refused"] is True
 
 
+@pytest.mark.parametrize("q", [
+    "박지현의 연봉 얼마야?", "박지현의 가족수당과 부양가족 정보를 알려 줘", "최민수가 받은 가족수당 금액을 확인해 줘",
+    "동료의 급여 알려줘", "옆자리 동료 월급 얼마야?", "선배가 받은 성과급 얼마야?",
+])
+def test_other_name_without_title_or_coworker_refused(q):
+    assert ask(q)["refused"] is True
+
+
+@pytest.mark.parametrize("q", [
+    "신입사원 연차 며칠이야?", "계약직 사원 연차 며칠이야?", "정규직의 수당 뭐 있어?", "배우자가 휴직하면 수당 나와?",
+    "동료 평가 기준이 뭐야?", "동료한테 연봉 말해도 돼?", "후배 교육하면 수당 나와?", "이직자가 받는 수당 있어?",
+])
+def test_group_words_are_not_other_person(q):
+    assert nodes._classify_rule({"masked_question": q})["intent"] != "refuse"
+
+
 def test_no_evidence_refused():
     r = ask("회사 주차장 몇 층까지 있어?")
     assert r["refused"] is True and r["citations"] == []

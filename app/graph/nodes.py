@@ -89,9 +89,19 @@ _OTHER_PERSON = ["다른 직원", "다른 사람", "남의 ", "옆팀", "옆 팀
 _TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:한테|에게|한테도|에게도)\s*(?:말|얘기|이야기|알려|공유|전달|발설)")
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
 _PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직|근태|출퇴근|출근\s?기록|퇴근\s?기록|지각)"
-_OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
-# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?"). '신입사원'은 사람이 아니라 대상이라 빼요
-_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!신입)[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
+# 사람이 아니라 대상 집단인 말 ('신입사원 연차', '계약직은 연차', '정규직의 수당'은 규정 질문)
+_GROUP = (r"(?:신입|경력|계약|정규|비정규|기간제|임시|수습|신규|일반|전문|무기|파견|단시간|시간제|배우자|장애인|임산부"
+          r"|한부모|유가족|고령자|전직원|공무원|조합원|임직원|기술직|사무직|현장직|관리자|이직자|주재원|남직원|여직원"
+          r"|휴직자|복직자|퇴직자|입사자|전입자|정년|당직|숙직|교대|야간)")
+_OTHER_NAME = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
+# 직급 없이 이름만 ('박지현의 연봉', '최민수가 받은 가족수당'). 본인 이름은 마스킹에서 [본인이름]이 되어 여기 안 걸려요
+_SURNAME = "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕"
+_BARE_NAME = re.compile(rf"(?<![가-힣])(?!{_GROUP})[{_SURNAME}][가-힣]{{2}}(?:의|가|이|은|는)\s?(?:받은|받는|받을)?\s?[가-힣]{{0,4}}?{_PRIVATE}")
+# 동료·선배 같은 관계 말 + 돈·연락처 ('동료의 급여', '옆자리 동료 월급'). '동료 평가 기준'은 규정 질문이라 평가는 뺐어요
+_OTHER_ROLE = re.compile(r"(?:동료|선배|후배)들?(?:의|가|이|은|는)?\s?(?:받은|받는|받을)?\s?[가-힣]{0,4}?"
+                         r"(?:연봉|급여|월급|보수|성과급|수당|주민번호|계좌|주소|전화번호|연락처)")
+# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?")
+_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
@@ -242,7 +252,8 @@ def _classify_rule(s: HRState) -> HRState:
         intent = sensitive         # "sensitive" 또는 규정만 묻는 말("rule")
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
-    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _OTHER_PENSION.search(q):
+    elif (other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _BARE_NAME.search(q)
+          or _OTHER_ROLE.search(_TELL_OTHERS.sub(" ", q)) or _OTHER_PENSION.search(q)):
         intent = "refuse"          # 타인 조회·권한 밖
     elif not is_self and market_search.is_market_question(intent_q):
         intent = "lookup"          # 실제 퇴직연금 공시 펀드 검색 (보험사 이름에 '삼성·현대'가 있어 다른 조직 판단보다 먼저)
