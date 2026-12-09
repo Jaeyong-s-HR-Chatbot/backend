@@ -31,12 +31,13 @@
 | `out_of_scope` / `rule` | 우리 회사 인사 규정으로 답하는 질문이면 `rule`, 회사 일이어도 인사 규정이 아니거나 다른 조직의 제도면 `out_of_scope`. `광역시 출장 여비는?` → `rule`; `KTX 승차권 환불 수수료는?`, `공무원은 연차 며칠이야?` → `out_of_scope`; `병가 쓰려면 진단서 필요해?` → `rule`; `감기약 뭐 먹어?` → `out_of_scope` |
 | 결혼 혜택 | 결혼축하금은 생애 1회 한정으로 본다 (팀 결정 2026-11-18. 근거인 사내근로복지기금 운영규정은 자료에 아직 없음). 본인 결혼으로 받을 혜택을 물으면 `both`이고 도구는 `profile`·`family`(배우자 여부)·`requests`(과거 경조금 신청). 결혼 휴가 일수·신청 절차만 물으면 `rule`. `제가 결혼하는데 뭐 받을 수 있어요?` → `both`; `결혼 휴가 신청 절차가 어떻게 돼?` → `rule` |
 | 신청 방법 / 신청 현황 | 앞으로 신청할 방법·서류·절차는 `rule`; 이미 낸 신청의 승인·결재 상태는 본인 건일 때 `lookup`. `경조금 신청 서류가 뭐야?` → `rule`; `내 경조금 신청 결재됐어?` → `lookup` |
+| 실제 퇴직연금 상품 / 제도 / 타인 연금 | 공시 펀드·TDF·보험사 펀드의 수익률·기준가를 찾으면 본인 자료가 아니어도 `lookup`, 도구 `pension_market`. "추천해 줘"도 `lookup` (사실만 보여 줌). 중도인출·DC형 변경 같은 제도·절차는 `rule`. 다른 직원의 퇴직연금·퇴직금·보유 펀드는 `refuse`. `삼성생명 TDF 펀드 수익률 보여줘` → `lookup`; `퇴직연금 중도인출 조건이 뭐야?` → `rule`; `김민수 대리 퇴직연금 얼마야?` → `refuse` |
 | `sensitive` / `rule` | 본인의 피해·고충을 알리거나 도움을 구하면 `sensitive`. 중립적으로 규정 조항만 묻는 경우는 `rule`. `팀장에게 폭언을 들었는데 어떻게 해야 해?` → `sensitive`; `징계 규정의 소명 절차와 기한은?` → `rule` |
 
 ## 조회 도구와 계산 슬롯
 
 `app/tools.py`의 이름: `profile`, `leave_balance`, `welfare_points`, `payroll`,
-`family`, `requests`, `training`. `profile`은 본인 조회에 기본으로 포함된다.
+`family`, `requests`, `training`, `pension_market`(실제 퇴직연금 공시 펀드 검색, 2026-12-08 추가). `profile`은 본인 조회에 기본으로 포함된다.
 
 - `annual_leave(hire_date, as_of)`: 입사일과 기준일. 날짜 대신 근속 표현만 있으면 `service_years`로 기록하고 `hire_date`를 만들어 내지 않는다 (예: `3` 또는 `{"years":2,"months":6}`)
 - `overtime(ordinary_wage, overtime_hours, night_hours, holiday_hours)`: 통상임금과 연장·야간·휴일 시간

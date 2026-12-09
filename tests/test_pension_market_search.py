@@ -147,7 +147,8 @@ def test_lookup_sentence_and_note(market_db):
 
 
 @pytest.mark.parametrize("q", ["김민수 대리 퇴직연금 얼마야?", "김민수 대리 퇴직연금 펀드 수익률 보여줘", "박과장님 퇴직금 얼마 받아?",
-                               "이광수씨 TDF 뭐 들고 있어?", "팀장님 퇴직연금 적립금 알려줘", "E1327 퇴직연금 보여줘", "다른 직원 퇴직연금 얼마야?"])
+                               "이광수씨 TDF 뭐 들고 있어?", "팀장님 퇴직연금 적립금 알려줘", "E1327 퇴직연금 보여줘", "다른 직원 퇴직연금 얼마야?",
+                               "이서준 과장의 DC형 적립금 얼마야"])
 def test_other_person_pension_is_refused(q):
     assert _intent(q) == "refuse"
 
