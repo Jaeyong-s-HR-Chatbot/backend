@@ -141,7 +141,7 @@ def test_lookup_sentence_and_note(market_db):
     from app.main import answer_notes
     m = market_search.search("삼성생명 TDF2045")
     text = nodes._lookup_sentences({"퇴직연금상품": m})[0]
-    assert "1. 삼성생명 TDF2045 · 1년 수익률 8.1% · 기준가 1,145\n" in text and "출처: 금융위원회" in text
+    assert "1. 삼성생명 TDF2045 · 1년 8.1% · 기준가 1,145\n" in text and "출처: 금융위원회" in text
     labels = [n.label for n in answer_notes({"tools_used": ["profile", "pension_market"]})]
     assert labels == ["실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"]
 
@@ -165,3 +165,78 @@ def test_pension_target_words_are_not_other_person(q, intent):
 def test_own_pension_and_market_search_do_not_both_run(q, expected):
     picked = [n for words, n, _ in tools.TOOL_KEYWORDS if tools.tool_matches(n, words, q) and n in ("pension", "pension_market")]
     assert picked == [expected]
+
+
+# ───────────── 3년 수익률이 없는 이유 · 원리금보장 금리 (2026-12-10) ─────────────
+def test_missing_3y_says_first_disclosure(monkeypatch):
+    rows = [dict(_row("L010", "실속있는 TDF 2040", "삼성생명", "-0.0081"), first_price_date=date(2025, 5, 21)),
+            dict(_row("L011", "TDF2035", "삼성생명", "0.05"), first_price_date=date(2023, 11, 1))]
+    monkeypatch.setattr(db, "fetch_all", lambda sql, params=(): [dict(r) for r in rows])
+    text = market_search.sentence(market_search.search("삼성생명 TDF 3년 수익률"))
+    assert "2. 삼성생명 실속있는 TDF 2040 · 3년 수익률 없음(2025-05 첫 공시) · 기준가 1,000" in text
+    assert "1. 삼성생명 TDF2035 · 3년 수익률 계산 불가" in text
+
+
+def _rate(name, term, s1, s2, s3=None, s4=None):
+    s3, s4 = s2 if s3 is None else s3, s2 if s4 is None else s4
+    return {"base_ym": "202612", "rate_start": date(2026, 12, 1), "rate_end": date(2026, 12, 31), "product_name": name,
+            "term": term, "set1_rate": Decimal(s1), "set2_rate": Decimal(s2), "set3_rate": Decimal(s3), "set4_rate": Decimal(s4)}
+
+
+RATES = [
+    _rate("산업은행/정기예금(KDBpension정기예금)", "3년", "3.36", "3.26"),
+    _rate("산업은행/정기예금(KDBpension정기예금)", "1년", "3.6", "3.5"),
+    _rate("산업은행/정기예금(KDBpension정기예금 만기일지정식)", "12개월 이상", "3.6", "3.5"),
+    _rate("산업은행 디폴트옵션 안정형 포트폴리오/신한은행 정기예금", "3년", "0.0", "3.5"),
+]
+
+
+@pytest.fixture
+def rate_db(monkeypatch):
+    calls = []
+
+    def fetch_all(sql, params=()):
+        calls.append(sql)
+        return [dict(r) for r in RATES] if "market_rates" in sql else [dict(r) for r in ROWS]
+    monkeypatch.setattr(db, "fetch_all", fetch_all)
+    return calls
+
+
+@pytest.mark.parametrize("q", ["산업은행 퇴직연금 정기예금 금리 알려줘", "디폴트옵션 금리 얼마야?", "원리금보장 상품 1년 금리",
+                               "DC형 정기예금 금리 얼마야?"])
+def test_rate_question_is_market_lookup(q):
+    assert market_search.is_rate_question(q) and market_search.is_market_question(q)
+    assert nodes._classify_rule({"masked_question": q})["intent"] == "lookup"
+
+
+@pytest.mark.parametrize("q", ["퇴직연금 금리 변경 절차", "국민연금 이율", "대출 금리 얼마야?"])
+def test_not_rate_question(q):
+    assert not market_search.is_rate_question(q)
+
+
+def test_rate_default_lists_plain_deposits_by_term(rate_db):
+    m = market_search.search("산업은행 퇴직연금 정기예금 금리 알려줘")
+    text = market_search.sentence(m)
+    assert m["종류"] == "금리" and "market_rates" in rate_db[-1]
+    assert text.startswith("한국산업은행 원리금보장 상품 금리는 2개예요.")
+    assert "1. 정기예금(KDBpension정기예금) · 1년 · DC·IRP 3.5% · DB 3.6%\n2. 정기예금(KDBpension정기예금) · 3년" in text
+    assert "만기일지정" not in text and "2026-12-01~2026-12-31 적용" in text and "'디폴트옵션 금리'로 물어보세요" in text
+
+
+def test_rate_default_option_has_no_db_rate(rate_db):
+    text = market_search.sentence(market_search.search("디폴트옵션 금리 얼마야?"))
+    assert "1. 디폴트옵션 안정형 포트폴리오/신한은행 정기예금 · 3년 · DC·IRP 3.5%\n" in text and "DB" not in text.split("\n")[2]
+
+
+def test_rate_term_filter_and_split_rates(monkeypatch):
+    rows = [_rate("산업은행/정기예금(KDBpension정기예금)", "1년", "3.6", "3.5", "3.4", "3.3")]
+    monkeypatch.setattr(db, "fetch_all", lambda sql, params=(): rows)
+    text = market_search.sentence(market_search.search("원리금보장 상품 1년 금리"))
+    assert "· 1년 · DC 3.5% · 기업형IRP 3.4% · 개인형IRP 3.3% · DB 3.6%" in text
+
+
+def test_rate_note_label(rate_db):
+    from app.main import answer_notes
+    m = market_search.search("디폴트옵션 금리 얼마야?")
+    labels = [n.label for n in answer_notes({"tools_used": ["pension_market"], "lookup": {"퇴직연금상품": m}})]
+    assert labels[-1] == "원리금보장 상품 금리 검색 반영 (한국산업은행)"

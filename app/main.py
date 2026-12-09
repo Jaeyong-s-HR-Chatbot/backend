@@ -113,7 +113,9 @@ def answer_notes(state: dict) -> list[AnswerNote]:
     if labels:
         notes.append(AnswerNote(label=f"본인 {'·'.join(labels)} 조회 반영", tone="personal"))
     if "pension_market" in (state.get("tools_used") or []):
-        notes.append(AnswerNote(label="실제 공시 퇴직연금 상품 검색 반영 (금융위원회)", tone="personal"))
+        rate = ((state.get("lookup") or {}).get("퇴직연금상품") or {}).get("종류") == "금리"
+        label = "원리금보장 상품 금리 검색 반영 (한국산업은행)" if rate else "실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"
+        notes.append(AnswerNote(label=label, tone="personal"))
     if any(d.get("view") == "redacted" for d in state.get("documents") or []):
         notes.append(AnswerNote(label="권한에 따라 기밀문서 일부 가림", tone="secure"))
     return notes

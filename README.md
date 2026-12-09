@@ -65,7 +65,7 @@ app/
 ├─ conf_api.py        기밀문서 API (/documents)
 ├─ auth.py · roles.py · conf_access.py   로그인·역할·기밀문서 열람 권한
 ├─ tools.py           본인 조회 SQL
-├─ market_search.py   실제 퇴직연금 공시 펀드 검색 (pension_market 스키마)
+├─ market_search.py   실제 퇴직연금 공시 펀드 검색 + 한국산업은행 원리금보장 금리 (pension_market 스키마)
 ├─ admin_tools.py     인사팀 집계 도구 49개
 ├─ calc_rules.py      기준표 계산 (출장비·연차·시간외수당 등)
 ├─ masking.py         로그 저장용 개인정보 마스킹
@@ -225,6 +225,7 @@ guard → contextualize → classify ─┬─ rule ──────→ retrie
 | 로그인 | `hr.users` 비밀번호 해시 확인, 역할은 `app.user_roles` | 가짜 계정 2개 |
 | 본인 조회 | `hr` 스키마 정해진 SQL | 가짜 값 |
 | 실제 퇴직연금 상품 | `pension_market.market_funds` (hr_db ETL이 매일 적재) | "자료를 불러올 수 없어요" 안내 |
+| 원리금보장 상품 금리 | `pension_market.market_rates` (한국산업은행 자체 상품, 최근 달만 읽음) | "자료를 불러올 수 없어요" 안내 |
 | 인사팀 집계 | 집계 도구 49개 | 사용 안 함 |
 | 규정 검색 | `rag` 스키마 | 내장 예시 5개 |
 | 기밀문서 | `conf` 스키마 | 사용 안 함 |
