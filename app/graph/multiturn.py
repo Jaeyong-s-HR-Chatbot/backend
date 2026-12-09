@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from ..market_search import is_market_question
+from ..market_search import is_market_question, is_rate_question
 
 # ───────────── 후속 판별 신호 ─────────────
 # 지시어·접속어. "그날"처럼 한 문장 안에서 앞말을 받는 말은 일부러 뺐어요.
@@ -77,6 +77,10 @@ def followup_reason(question: str, history: list[dict]) -> tuple[bool, str]:
         # 인사 질문 뒤에 온 펀드 검색은 새 질문이에요. 이어 붙이면 '내 연차 삼성생명 TDF 펀드 수익률'이 되어
         # 본인 조회로 분류되고 펀드 검색이 안 돌아요. 직전도 펀드 검색이면 'TDF는?'처럼 이어 갈 수 있게 아래 규칙으로
         return False, "펀드 검색 질문"
+    if is_market_question(q) and is_rate_question(q) != is_rate_question(prev[-1]):
+        # 펀드 검색과 금리 검색이 바뀌면 새 질문이에요. 'TDF 3년 수익률' 뒤 '산업은행 정기예금 금리'에 3년이 붙어
+        # 3년 상품만 나왔음
+        return False, "펀드·금리 검색 바뀜"
     if history[-1].get("refused"):
         # 타인 정보라 거절한 질문은 지시어·정정으로 받을 때만 이어가요. 짧거나 주제어가 없다고 이어 붙이면
         # 거절한 질문이 새 질문 앞에 붙고 거절까지 이어져요 ('팀장 연봉' 거절 뒤 '신혼여행 휴가 며칠이야'도 거절)

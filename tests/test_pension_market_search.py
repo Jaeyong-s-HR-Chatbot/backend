@@ -141,7 +141,7 @@ def test_lookup_sentence_and_note(market_db):
     from app.main import answer_notes
     m = market_search.search("삼성생명 TDF2045")
     text = nodes._lookup_sentences({"퇴직연금상품": m})[0]
-    assert "1. 삼성생명 TDF2045 · 1년 8.1% · 기준가 1,145\n" in text and "출처: 금융위원회" in text
+    assert "1. 삼성생명 TDF2045 · 1년 8.10% · 기준가 1,145\n" in text and "출처: 금융위원회" in text
     labels = [n.label for n in answer_notes({"tools_used": ["profile", "pension_market"]})]
     assert labels == ["실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"]
 
@@ -219,20 +219,20 @@ def test_rate_default_lists_plain_deposits_by_term(rate_db):
     text = market_search.sentence(m)
     assert m["종류"] == "금리" and "market_rates" in rate_db[-1]
     assert text.startswith("한국산업은행 원리금보장 상품 금리는 2개예요.")
-    assert "1. 정기예금(KDBpension정기예금) · 1년 · DC·IRP 3.5% · DB 3.6%\n2. 정기예금(KDBpension정기예금) · 3년" in text
+    assert "1. 정기예금(KDBpension정기예금) · 1년 · DC·IRP 3.50% · DB 3.60%\n2. 정기예금(KDBpension정기예금) · 3년" in text
     assert "만기일지정" not in text and "2026-12-01~2026-12-31 적용" in text and "'디폴트옵션 금리'로 물어보세요" in text
 
 
 def test_rate_default_option_has_no_db_rate(rate_db):
     text = market_search.sentence(market_search.search("디폴트옵션 금리 얼마야?"))
-    assert "1. 디폴트옵션 안정형 포트폴리오/신한은행 정기예금 · 3년 · DC·IRP 3.5%\n" in text and "DB" not in text.split("\n")[2]
+    assert "1. 디폴트옵션 안정형 포트폴리오/신한은행 정기예금 · 3년 · DC·IRP 3.50%\n" in text and "DB" not in text.split("\n")[2]
 
 
 def test_rate_term_filter_and_split_rates(monkeypatch):
     rows = [_rate("산업은행/정기예금(KDBpension정기예금)", "1년", "3.6", "3.5", "3.4", "3.3")]
     monkeypatch.setattr(db, "fetch_all", lambda sql, params=(): rows)
     text = market_search.sentence(market_search.search("원리금보장 상품 1년 금리"))
-    assert "· 1년 · DC 3.5% · 기업형IRP 3.4% · 개인형IRP 3.3% · DB 3.6%" in text
+    assert "· 1년 · DC 3.50% · 기업형IRP 3.40% · 개인형IRP 3.30% · DB 3.60%" in text
 
 
 def test_rate_note_label(rate_db):

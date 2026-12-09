@@ -214,10 +214,10 @@ def _rate_text(rates: dict) -> str:
     """{'DB': 3.6, 'DC': 3.5, ...} → 'DC·IRP 3.5% · DB 3.6%'. DC·기업형IRP·개인형IRP가 같으면 묶어요"""
     rest = [rates.get(k) for k in _RATE_SETS[1:]]
     if rest[0] is not None and len(set(rest)) == 1:
-        parts = [f"DC·IRP {rest[0]:g}%"]
+        parts = [f"DC·IRP {rest[0]:.2f}%"]
     else:
-        parts = [f"{k} {rates[k]:g}%" for k in _RATE_SETS[1:] if k in rates]
-    parts += [f"DB {rates['DB']:g}%"] if "DB" in rates else []   # 디폴트옵션은 DC·IRP 전용이라 DB 금리가 없음
+        parts = [f"{k} {rates[k]:.2f}%" for k in _RATE_SETS[1:] if k in rates]
+    parts += [f"DB {rates['DB']:.2f}%"] if "DB" in rates else []   # 디폴트옵션은 DC·IRP 전용이라 DB 금리가 없음
     return " · ".join(parts)
 
 
@@ -257,7 +257,7 @@ def sentence(m: dict) -> str:
     lines = []
     for i, p in enumerate(m["상품"], 1):
         name = p["펀드명"] if p["펀드명"].startswith(p["보험사"]) else f"{p['보험사']} {p['펀드명']}"
-        ret = f"{period} {p['수익률(%)'][period]:g}%" if period in p["수익률(%)"] else _missing_ret(p, period, m["기준일"])
+        ret = f"{period} {p['수익률(%)'][period]:.2f}%" if period in p["수익률(%)"] else _missing_ret(p, period, m["기준일"])
         nav = f" · 기준가 {p['기준가']:,g}" if p["기준가"] is not None else ""
         lines.append(f"{i}. {name} · {ret}{nav}" + (f" ({p['비고']})" if p.get("비고") else ""))
     order = m["검색조건"].get("정렬")
