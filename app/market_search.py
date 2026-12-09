@@ -46,6 +46,8 @@ _RULE_TALK = ("규정", "절차", "방법", "어떻게", "신청", "변경", "�
 INSURERS = ("미래에셋생명", "현대해상", "삼성생명", "삼성화재", "KB손보", "흥국생명", "IBK연금보험", "동양생명", "DB생명", "DB손보",
             "푸본현대생명", "교보생명", "한화생명", "롯데손보", "신한라이프생명", "한화손보")
 _SUFFIX = re.compile(r"(생명|손보|화재|해상|연금보험)$")
+# 본인 퇴직연금(가입 제도·적립금·보유 상품)을 묻는 말. 이러면 공시 펀드 검색이 아니라 본인 조회(pension)
+_OWN = re.compile(r"(?<![가-힣A-Za-z0-9])(?:내|나의|제|저의|내가|제가)\s|들고\s?있|보유|가입한|가입해\s?있")
 
 
 def _aliases(name: str) -> tuple[str, ...]:
@@ -72,6 +74,11 @@ def is_market_question(question: str) -> bool:
     pension = any(w in q for w in _PENSION)
     fund = any(w in q for w in _FUND)
     return (pension and (fund or "상품" in q)) or (fund and bool(_insurers(q))) or "TDF" in q or "펀드" in q
+
+
+def is_own_pension(question: str) -> bool:
+    """'내 DC형 펀드 수익률', '제 퇴직연금 펀드 뭐 들고 있어?'처럼 본인 퇴직연금을 묻는지"""
+    return bool(_OWN.search(question))
 
 
 def parse(question: str) -> dict:

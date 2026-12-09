@@ -216,8 +216,12 @@ _QUESTION_TOOLS = {"pension_market"}
 
 
 def tool_matches(name: str, words: tuple[str, ...], question: str) -> bool:
+    # 본인 퇴직연금(pension)과 공시 펀드 검색(pension_market)은 둘 중 하나만: 본인 이야기면 pension, 아니면 공시 검색
+    market = market_search.is_market_question(question) and not market_search.is_own_pension(question)
     if name == "pension_market":
-        return market_search.is_market_question(question)
+        return market
+    if name == "pension" and market:
+        return False
     for phrase in _TOOL_EXCLUDE.get(name, ()):
         question = question.replace(phrase, " ")
     return any(w in question for w in words)

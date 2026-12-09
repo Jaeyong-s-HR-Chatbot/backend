@@ -157,3 +157,11 @@ def test_other_person_pension_is_refused(q):
                                       ("삼성생명 TDF 펀드 수익률", "lookup")])
 def test_pension_target_words_are_not_other_person(q, intent):
     assert _intent(q) == intent
+
+
+@pytest.mark.parametrize("q,expected", [("삼성생명 퇴직연금 펀드 수익률 보여줘", "pension_market"), ("퇴직연금 TDF 펀드 추천해줘", "pension_market"),
+                                        ("IRP TDF 수익률", "pension_market"), ("내 퇴직연금 적립금 얼마야?", "pension"),
+                                        ("내 DC형 펀드 수익률 어때?", "pension"), ("제 퇴직연금 펀드 뭐 들고 있어?", "pension")])
+def test_own_pension_and_market_search_do_not_both_run(q, expected):
+    picked = [n for words, n, _ in tools.TOOL_KEYWORDS if tools.tool_matches(n, words, q) and n in ("pension", "pension_market")]
+    assert picked == [expected]
