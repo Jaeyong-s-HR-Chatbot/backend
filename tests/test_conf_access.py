@@ -104,16 +104,20 @@ def test_masked_spans_include_speaker_and_indirect_identifier():
 def test_sensitive_chunk_is_entirely_redacted():
     segment = sample()
     segment["sen"] = "건강"
-    assert segment_view("masked", segment) == [{"redacted": True, "level": 3}]
+    assert segment_view("masked", segment) == [{"redacted": True, "level": 3, "lines": 1}]
+    segment["text"] = "가" * 90
+    assert segment_view("masked", segment)[0]["lines"] == 2
+    segment["text"] = "가" * 200
+    assert segment_view("masked", segment)[0]["lines"] == 3
 
 
 def test_nli_elevated_segment_is_hidden_from_masked_access():
     segment = sample()
     segment["review_required"] = True
     segment["level"] = "L3"
-    assert segment_view("masked", segment) == [{"redacted": True, "level": 3}]
+    assert segment_view("masked", segment) == [{"redacted": True, "level": 3, "lines": 1}]
     segment["level"] = "L4"
-    assert segment_view("masked", segment) == [{"redacted": True, "level": 4}]
+    assert segment_view("masked", segment) == [{"redacted": True, "level": 4, "lines": 1}]
 
 
 def test_masked_unreviewed_high_level_uses_existing_partial_masking():
@@ -134,7 +138,7 @@ def test_invalid_review_status_fails_closed():
 
 def test_subject_full_and_other_segments():
     segment = sample()
-    assert segment_view("subject", segment) == [{"redacted": True, "level": 4}]
+    assert segment_view("subject", segment) == [{"redacted": True, "level": 4, "lines": 1}]
     segment["article"] = "징계대상자 소속"
     assert segment_view("subject", segment)[-1] == {"text": segment["text"]}
     assert segment_view("full", segment)[-1] == {"text": segment["text"]}

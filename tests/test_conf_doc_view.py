@@ -75,7 +75,7 @@ def test_masked_response_never_contains_hidden_text(api):
     assert data["view"] == "redacted" and data["redacted_count"] == 2
     raw = json.dumps(data, ensure_ascii=False)
     assert "가상인" not in raw and "가상민감원문" not in raw
-    assert data["sections"][0]["blocks"][0]["segments"][0] == {"redacted": True, "level": 3}
+    assert data["sections"][0]["blocks"][0]["segments"][0] == {"redacted": True, "level": 3, "lines": None}
 
 
 def test_full_view_and_l4_access_log(api):
@@ -135,7 +135,7 @@ def test_nli_level_survives_preview_and_hides_entire_utterance(api):
     body = response.json()
     assert "가상 기밀 발언" not in json.dumps(body, ensure_ascii=False)
     assert "위원 가상" not in json.dumps(body, ensure_ascii=False)
-    assert body["sections"][0]["blocks"][0]["segments"] == [{"redacted": True, "level": 3}]
+    assert body["sections"][0]["blocks"][0]["segments"] == [{"redacted": True, "level": 3, "lines": 1}]
 
 
 @pytest.mark.parametrize("nli_status", ["not_run", "failed", None])
@@ -160,8 +160,8 @@ def test_reviewed_and_unreviewed_utterances_in_masked_preview(api):
     response = get(client, "E1422")
     assert response.status_code == 200
     blocks = response.json()["sections"][0]["blocks"]
-    assert blocks[0]["segments"] == [{"redacted": True, "level": 3}]
-    assert blocks[1]["segments"] == [{"redacted": True, "level": 3}, {"text": " 참석"}]
+    assert blocks[0]["segments"] == [{"redacted": True, "level": 3, "lines": 1}]   # 발언 통째 가림은 상자 높이(lines)를, 이름 같은 부분 가림은 lines 없이
+    assert blocks[1]["segments"] == [{"redacted": True, "level": 3, "lines": None}, {"text": " 참석"}]
 
 
 def test_unreviewed_high_level_preview_retains_old_masking(api):
@@ -174,7 +174,7 @@ def test_unreviewed_high_level_preview_retains_old_masking(api):
     response = get(client, "E1422")
     assert response.status_code == 200
     assert response.json()["sections"][0]["blocks"][0]["segments"] == [
-        {"redacted": True, "level": 3}, {"text": " 참석"},
+        {"redacted": True, "level": 3, "lines": None}, {"text": " 참석"},
     ]
 
 
