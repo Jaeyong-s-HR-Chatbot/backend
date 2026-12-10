@@ -104,6 +104,21 @@ def test_keywords_pick_new_tools(q, name):
     assert name in picked
 
 
+@pytest.mark.parametrize("q", ["내휴가 얼마나남았어", "남은 휴가 알려줘", "휴가 잔여 일수 알려줘", "나 휴가 몇 개 남아있어?"])
+def test_generic_leave_left_is_annual_leave(q):
+    """종류 없는 '휴가 남은 거'는 연차 잔여 (2026-12-08: '내휴가 얼마나남았어'가 연차를 조회하지 않고 규정만 답함)"""
+    from app.graph import nodes
+    assert "leave_balance" in [n for words, n, _ in tools.TOOL_KEYWORDS if tools.tool_matches(n, words, q)]
+    s = {"employee_id": "E1459", "question": q}
+    s.update(nodes.guard(s))
+    assert nodes.classify(s)["intent"] == "lookup"
+
+
+@pytest.mark.parametrize("q", ["가족돌봄휴가 남은 거 있어?", "배우자 출산휴가 남았어?", "병가 남은 거 있어?"])
+def test_specific_leave_left_is_not_annual(q):
+    assert not tools.asks_annual_leave_left(q)
+
+
 def test_run_lookups_names_new_results(fake_db):
     year = date.today().year
     fake_db["employee"] = _employee()

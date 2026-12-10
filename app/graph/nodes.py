@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from .. import config
-from .. import calc_rules
+from .. import calc_rules, tools
 from .. import market_search
 from ..fake_data import HR_RECORDS
 from ..tools import PENSION_WORDS
@@ -232,7 +232,7 @@ def _only_self_introduction(q: str) -> bool:
 def _classify_signals(s: HRState) -> tuple[bool, bool, bool, bool]:
     q = s["masked_question"]
     intent_q = _intent_question(q)
-    has_read_tool = any(w in intent_q for w in _TOOL_WORDS)
+    has_read_tool = any(w in intent_q for w in _TOOL_WORDS) or tools.asks_annual_leave_left(intent_q)
     has_application_status = bool(_APPLICATION_STATUS.search(intent_q))
     has_tool = has_read_tool or has_application_status
     is_self = bool(_SELF.search(intent_q)) or ("[본인사번]" in q and has_tool)
