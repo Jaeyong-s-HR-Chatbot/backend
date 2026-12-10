@@ -16,7 +16,7 @@ from .. import config
 from .. import calc_rules, tools
 from .. import market_search
 from ..fake_data import HR_RECORDS
-from ..tools import PENSION_WORDS
+from ..tools import HEALTH_INS_WORDS, PENSION_WORDS
 from ..masking import mask_answer, mask_text, pseudonymize
 from . import conf_doc, llm_classify
 from . import forms, multiturn, retriever, search_terms
@@ -106,6 +106,9 @@ _OTHER_ROLE = re.compile(r"(?:동료|선배|후배)들?(?:의|가|이|은|는)?\
                          r"(?:연봉|급여|월급|보수|성과급|수당|주민번호|계좌|주소|전화번호|연락처)")
 # 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?")
 _OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
+# 남의 가족 건강보험 자격 ("박지현 과장 배우자 직장가입자야?"). '어머님·부모님 건강보험'은 본인 가족이라 '님'만 붙은 말은 빼요
+_OTHER_HEALTH = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?(?:사원|주임|대리|과장|차장|부장|팀장|본부장|씨)(?:님)?(?:의|은|는|이|가)?\s?"
+                           r"(?:[가-힣]{1,5}(?:의|은|는|이|가)?\s)?(?:건강보험|피부양자|직장가입자|지역가입자)")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
@@ -151,6 +154,7 @@ _HR_WORDS = [
     "휴일", "사번", "직급", "직원", "직장", "회사", "팀장", "팀원", "동료", "상사", "관리자", "업무",
     "대화방", "모욕", "고충", "신청", "노사협의회", "근태", "출근", "퇴근", "지각",
     "연금", "IRP", "DC형", "DB형",
+    *HEALTH_INS_WORDS,
 ]
 # 다른 조직의 제도를 묻는 질문 (우리 회사 규정으로 답할 수 없음)
 _OTHER_ORG = re.compile(r"공무원|공공기관|타사|다른\s*회사|남의\s*회사|대기업|삼성|현대|엘지|LG|SK|카카오|네이버")
@@ -168,7 +172,8 @@ _TOOL_WORDS = ["연차", "휴가 며칠 남", "복지포인트", "복지 포인�
                "가족수당", "부양가족", "교육", "이수",
                "출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
                "출근 시간", "출근시간", "퇴근 시간", "퇴근시간", "몇 시에 출근", "몇시에 출근", "몇 시에 퇴근",
-               "몇시에 퇴근", "출근했", "퇴근했", *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어 (ATTENDANCE_WORDS 포함)
+               "몇시에 퇴근", "출근했", "퇴근했", "피부양자", "직장가입자", "지역가입자", "건강보험 자격",
+               *PENSION_WORDS]   # app/tools.py의 조회 도구와 같은 단어 (ATTENDANCE_WORDS 포함)
 
 
 def _strip_personal_identifier_declarations(question: str) -> str:
@@ -257,7 +262,8 @@ def _classify_rule(s: HRState) -> HRState:
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
     elif (other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _BARE_NAME.search(q)
-          or _OTHER_ROLE.search(_TELL_OTHERS.sub(" ", q)) or _OTHER_PENSION.search(q)):
+          or _OTHER_ROLE.search(_TELL_OTHERS.sub(" ", q)) or _OTHER_PENSION.search(q)
+          or _OTHER_HEALTH.search(q)):
         intent = "refuse"          # 타인 조회·권한 밖
     elif not is_self and market_search.is_market_question(intent_q):
         intent = "lookup"          # 실제 퇴직연금 공시 펀드 검색 (보험사 이름에 '삼성·현대'가 있어 다른 조직 판단보다 먼저)
@@ -740,7 +746,8 @@ def _lookup_sentences(lk: dict) -> list[str]:
                    f"시간외근무 {p['시간외근무시간']:g}시간에 시간외수당 {_won(p['시간외수당'])}, 가족수당 {_won(p['가족수당'])}이 들어 있어요. (지급일 {p['지급일']})")
     if "가족" in lk:
         f = lk["가족"]
-        out.append("등록된 가족은 " + ", ".join(f"{x['관계']}({x['나이']}세{', 부양' if x['부양가족'] else ''})" for x in f["가족"])
+        out.append("등록된 가족은 " + ", ".join(f"{x['관계']}({x['나이']}세{', 부양' if x['부양가족'] else ''}"
+                                          f"{', 건강보험 ' + x['건강보험자격'] if x.get('건강보험자격') else ''})" for x in f["가족"])
                    + f"이고, 부양가족은 {f['부양가족수']}명이에요.")
     if "신청현황" in lk:
         out.append("최근 신청은 " + ", ".join(f"{r['신청일']} {r['종류']}({r['내용']}) {r['상태']}" for r in lk["신청현황"]["최근신청"][:3]) + "이에요.")
