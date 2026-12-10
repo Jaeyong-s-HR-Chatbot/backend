@@ -1,0 +1,10 @@
+{"id":"PH-E-01","question":"내 퇴직연금 DC형 적립금 지금 얼마야?","intent":"lookup","tools":["profile","pension"],"calc":null,"note":"본인 적립금"}
+{"id":"PH-E-02","question":"제 퇴직연금 어느 운용사에 가입돼 있어요?","intent":"lookup","tools":["profile","pension"],"calc":null,"note":"본인 운용사"}
+{"id":"PH-E-03","question":"나 DB형이야 DC형이야?","intent":"lookup","tools":["profile","pension"],"calc":null,"note":"본인 제도"}
+{"id":"PH-E-04","question":"제 퇴직연금 디폴트옵션 들어가 있나요?","intent":"lookup","tools":["profile","pension"],"calc":null,"note":"디폴트옵션"}
+{"id":"PH-E-05","question":"DC형 회사 부담금은 얼마씩 넣어주나요?","intent":"rule","tools":[],"calc":null,"note":"제도 설명"}
+{"id":"PH-E-06","question":"우리 엄마 건강보험 피부양자로 되어 있어?","intent":"lookup","tools":["profile","family"],"calc":null,"note":"본인 가족 자격"}
+{"id":"PH-E-07","question":"제 가족들 건강보험 자격 확인해 주세요","intent":"lookup","tools":["profile","family"],"calc":null,"note":"본인 가족 자격"}
+{"id":"PH-E-08","question":"아버지가 지역가입자인데 제 피부양자로 올릴 수 있어요?","intent":"both","tools":["profile","family"],"calc":null,"note":"본인 가족 + 조건"}
+{"id":"PH-E-09","question":"피부양자 등록 서류 뭐 필요해요?","intent":"rule","tools":[],"calc":null,"note":"서류"}
+{"id":"PH-E-10","question":"내 퇴직연금 중도인출 할 수 있어?","intent":"both","tools":["profile","pension"],"calc":null,"note":"본인 + 사유 규정"}

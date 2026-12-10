@@ -50,16 +50,20 @@ def get_welfare_points(emp_id: str) -> dict:
             "잔여포인트": r["granted_points"] - r["used_points"], "만료일": _d(r["expires_on"])}
 
 
+_FAMILY_SQL = ("SELECT relation, birth_date, is_dependent, child_order{extra} FROM hr.family WHERE emp_id = %s "
+               "AND deceased_date IS NULL ORDER BY relation, birth_date")
+
+
 def get_family(emp_id: str) -> dict:
-    # 건강보험 자격(직장가입자·지역가입자·피부양자)은 나중에 더한 칸이라, 아직 없는 DB에서도 조회가 깨지지 않게 to_jsonb로 읽어요
-    rows = db.fetch_all("SELECT relation, birth_date, is_dependent, child_order, to_jsonb(f)->>'health_ins_type' AS health_ins_type "
-                        "FROM hr.family f WHERE emp_id = %s "
-                        "AND deceased_date IS NULL ORDER BY relation, birth_date", (emp_id,))
+    """등록 가족: 관계·나이·가족수당 부양가족 여부·건강보험 자격(직장가입자/지역가입자/피부양자)"""
+    try:
+        rows = db.fetch_all(_FAMILY_SQL.format(extra=", health_ins_type"), (emp_id,))
+    except Exception:            # 건강보험 칸 패치(DB deploy/initdb/11) 전 DB: 칸 없이 조회
+        rows = db.fetch_all(_FAMILY_SQL.format(extra=""), (emp_id,))
     today = date.today()
     fam = [{"관계": r["relation"], "나이": today.year - r["birth_date"].year - ((today.month, today.day) < (r["birth_date"].month, r["birth_date"].day)),
             "부양가족": r["is_dependent"] == "Y",
-            # 피부양자 = 로그인한 직원의 건강보험 피부양자. 값이 없으면 칸을 빼요 (출생 전)
-            **({"건강보험자격": r["health_ins_type"]} if r.get("health_ins_type") else {})} for r in rows]
+            **({"건강보험": r["health_ins_type"]} if r.get("health_ins_type") else {})} for r in rows]
     return {"가족": fam, "부양가족수": sum(f["부양가족"] for f in fam)} if fam else {}
 
 
@@ -187,8 +191,8 @@ def asks_annual_leave_left(question: str) -> bool:
 
 # 퇴직연금 조회 단어 ("DB형·DC형"은 형까지 있어야 해요). "퇴직금"은 규정 질문이 많아 넣지 않아요
 PENSION_WORDS = ("퇴직연금", "DC형", "DB형", "IRP", "적립금", "디폴트옵션", "사전지정운용")
-# 가족의 건강보험 자격 (hr.family.health_ins_type)
-HEALTH_INS_WORDS = ("건강보험", "피부양자", "직장가입자", "지역가입자")
+# 가족 건강보험 자격 단어 (family 조회). 그냥 "건강보험"은 급여 공제("건강보험료")와 겹쳐서 안 넣어요
+HEALTH_INS_WORDS = ("건강보험 자격", "건강보험자격", "건강보험 가입", "건보 자격", "피부양자", "직장가입자", "지역가입자")
 _MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
 
 # 본인 출퇴근 기록. '시차출퇴근제'처럼 제도 이름만 있는 질문은 빼려고 '출퇴근' 단독은 넣지 않아요
@@ -225,9 +229,7 @@ TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "p
               "pension": "퇴직연금", "pension_market": "퇴직연금상품"}
 # 이 표현은 도구 단어를 포함해도 해당 도구로 보지 않아요
 #   출퇴근 시간(제도·근무시간 이야기)은 '퇴근 시간'을 품고 있어서 빼요
-_TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "출퇴근 시간", "출퇴근시간"),
-                                             # 본인이 내는 보험료·검진은 가족 자격이 아니에요
-                                             "family": ("건강보험료", "건강보험 료", "건강보험공단")}
+_TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "출퇴근 시간", "출퇴근시간")}
 
 
 # 사번이 아니라 질문으로 찾는 도구

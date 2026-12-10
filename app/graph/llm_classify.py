@@ -101,7 +101,7 @@ def _system_prompt(today: date) -> str:
 우리 회사 인사 규정으로 답하는 질문이면 rule, 공무원·다른 회사 제도나 인사와 무관한 회사 일은 out_of_scope입니다.
 가족수당 금액·내역은 payroll, 부양가족 등록 자료와 가족의 건강보험 자격(직장가입자·지역가입자·피부양자)은 family입니다. 가족 중 누가 피부양자인지 확인만 하면 lookup, 피부양자 조건까지 물으면 both입니다.
 민감 단어만으로 sensitive라 하지 않습니다. 징계 규정이나 "괴롭힘 신고 절차가 어떻게 돼?"처럼 피해 호소 없이 중립적으로 규정·절차만 묻는 것은 rule입니다.
-사용 도구: profile, leave_balance, welfare_points, payroll, family, requests, training, attendance(본인 출퇴근·지각 기록), pension(퇴직연금 제도·적립금). 본인 조회가 필요하면 profile을 포함합니다.
+사용 도구: profile, leave_balance, welfare_points, payroll, family(부양가족·가족 건강보험 자격), requests, training, attendance(본인 출퇴근·지각 기록), pension(퇴직연금 제도·적립금). 본인 조회가 필요하면 profile을 포함합니다.
 실제 퇴직연금 공시 펀드(보험사·펀드 이름·수익률) 검색은 lookup이고 도구는 pension_market입니다. 본인 퇴직연금 가입 제도·적립금은 pension입니다. 퇴직연금 제도·중도인출·지급 절차는 rule입니다.
 본인 출퇴근 기록·지각 횟수·출근 시각 확인은 lookup, 지각·근태 처리 규정은 rule입니다.
 계산 슬롯:
