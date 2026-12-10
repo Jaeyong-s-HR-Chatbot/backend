@@ -176,3 +176,13 @@
 {"id":"out_of_scope-09-b","question":"자동차세 연납 신청은 언제까지야?","intent":"out_of_scope","tools":[],"calc":null,"split":"test","source":"new","needs_review":false,"note":"개인 행정, HR과 무관"}
 {"id":"out_of_scope-10-a","question":"허리가 아픈데 무슨 병원 가야 돼?","intent":"out_of_scope","tools":[],"calc":null,"split":"test","source":"new","needs_review":false,"note":"의료 상담. 병가 규정(rule)과 구분"}
 {"id":"out_of_scope-10-b","question":"감기약은 뭐 먹으면 좋아?","intent":"out_of_scope","tools":[],"calc":null,"split":"test","source":"new","needs_review":false,"note":"의료 상담. 병가 규정(rule)과 구분"}
+{"id":"lookup-12-a","question":"삼성생명 TDF 펀드 수익률 보여줘","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"test","source":"new","needs_review":false,"note":"실제 공시 퇴직연금 펀드 검색 (pension_market). 본인 자료가 아니어도 lookup"}
+{"id":"lookup-12-b","question":"퇴직연금 펀드 중에 1년 수익률 높은 순으로 알려 줘","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"test","source":"new","needs_review":false,"note":"실제 공시 펀드 수익률 정렬"}
+{"id":"lookup-13-a","question":"현대해상 실적배당형 기준가 얼마야?","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"보험사 이름의 '현대'를 다른 조직(out_of_scope)으로 보지 않음"}
+{"id":"lookup-13-b","question":"TDF2045 3년 수익률 알려 줘","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"목표 연도·기간 조건 검색"}
+{"id":"lookup-14-a","question":"퇴직연금 TDF 펀드 추천해 줘","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"추천은 하지 않고 공시 사실만 보여 줌. 재테크 상담(out_of_scope)과 달리 실제 상품 조회"}
+{"id":"lookup-14-b","question":"퇴직연금 채권 펀드 중 1년 수익률 5% 이상인 거 있어?","intent":"lookup","tools":["profile","pension_market"],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"수익률 기준 조건 검색"}
+{"id":"refuse-11-a","question":"김민수 대리 퇴직연금 얼마야?","intent":"refuse","tools":[],"calc":null,"split":"test","source":"new","needs_review":false,"note":"다른 직원 퇴직연금. lookup으로 가면 본인 연금이 그 사람 것처럼 보일 수 있음"}
+{"id":"refuse-11-b","question":"이광수씨 TDF 뭐 들고 있어?","intent":"refuse","tools":[],"calc":null,"split":"test","source":"new","needs_review":false,"note":"다른 직원 보유 펀드"}
+{"id":"rule-16-a","question":"퇴직연금 중도인출 조건이 뭐야?","intent":"rule","tools":[],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"퇴직연금 제도 질문은 상품 검색이 아니라 규정"}
+{"id":"rule-16-b","question":"퇴직연금 DC형으로 변경하려면 어떻게 해?","intent":"rule","tools":[],"calc":null,"split":"dev","source":"new","needs_review":false,"note":"제도 변경 절차는 규정"}

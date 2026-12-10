@@ -14,6 +14,7 @@ import httpx
 
 from .. import config
 from .. import calc_rules
+from .. import market_search
 from ..fake_data import HR_RECORDS
 from ..tools import PENSION_WORDS
 from ..masking import mask_answer, mask_text, pseudonymize
@@ -88,9 +89,23 @@ _OTHER_PERSON = ["다른 직원", "다른 사람", "남의 ", "옆팀", "옆 팀
 _TELL_OTHERS = re.compile(r"(?:다른\s*(?:직원|사람|동료)|남)들?\s*(?:한테|에게|한테도|에게도)\s*(?:말|얘기|이야기|알려|공유|전달|발설)")
 _TITLE = r"(?:사원|주임|대리|과장|차장|부장|팀장|본부장|님|씨)"
 _PRIVATE = r"(?:연봉|급여|월급|연차|수당|평가|인사고과|주민번호|계좌|주소|전화번호|휴직|근태|출퇴근|출근\s?기록|퇴근\s?기록|지각)"
-_OTHER_NAME = re.compile(rf"[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
-# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?"). '신입사원'은 사람이 아니라 대상이라 빼요
-_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!신입)[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
+# 사람이 아니라 대상 집단인 말 ('신입사원 연차', '계약직은 연차', '정규직의 수당'은 규정 질문)
+_GROUP = (r"(?:신입|경력|계약|정규|비정규|기간제|임시|수습|신규|일반|전문|무기|파견|단시간|시간제|배우자|장애인|임산부"
+          r"|한부모|유가족|고령자|전직원|공무원|조합원|임직원|기술직|사무직|현장직|관리자|이직자|주재원|남직원|여직원"
+          r"|휴직자|복직자|퇴직자|입사자|전입자|정년|당직|숙직|교대|야간)")
+_OTHER_NAME = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?{_PRIVATE}")
+# 직급 없이 이름만 ('박지현의 연봉', '최민수가 받은 가족수당'). 본인 이름은 마스킹에서 [본인이름]이 되어 여기 안 걸려요
+_SURNAME = "김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕"
+# 성씨 글자로 시작하지만 이름이 아닌 말: 셋째 글자가 동사·조사 꼴('지급하는', '전환되는', '기간에는')이거나 흔한 낱말('이번달의 급여', '기본급의 수당')
+_NOT_NAME = (r"(?:[가-힣]{2}[하되받에있았었했]"
+             r"|(?:이번|지난|다음|저번|요번)(?:달|주|해)|올해의|전년도|금년도|기본급|성과급|상여금|정기급|기본금|연봉제|호봉제"
+             r"|연차휴|전환자|하급자|상급자|안전성|위험성|지도사|기준일|기준액|지급일|지급액|신청자|대상자|해당자|수급자|근로자)")
+_BARE_NAME = re.compile(rf"(?<![가-힣])(?!{_GROUP})(?!{_NOT_NAME})[{_SURNAME}][가-힣]{{2}}(?:의|가|이|은|는)\s?(?:받은|받는|받을)?\s?[가-힣]{{0,4}}?{_PRIVATE}")
+# 동료·선배 같은 관계 말 + 돈·연락처 ('동료의 급여', '옆자리 동료 월급'). '동료 평가 기준'은 규정 질문이라 평가는 뺐어요
+_OTHER_ROLE = re.compile(r"(?:동료|선배|후배)들?(?:의|가|이|은|는)?\s?(?:받은|받는|받을)?\s?[가-힣]{0,4}?"
+                         r"(?:연봉|급여|월급|보수|성과급|수당|주민번호|계좌|주소|전화번호|연락처)")
+# 남의 퇴직연금·퇴직금·보유 펀드 ("김민수 대리 퇴직연금 얼마야?", "이광수씨 TDF 뭐 들고 있어?")
+_OTHER_PENSION = re.compile(rf"(?<![가-힣])(?!{_GROUP})[가-힣]{{2,4}}\s?{_TITLE}(?:님)?(?:의|은|는|이|가)?\s?(?:D[BC]형\s?)?(?:퇴직연금|퇴직금|적립금|IRP|TDF|펀드|연금)")
 _LOG_OTHER_NAME = re.compile(rf"(?<![가-힣A-Za-z0-9])(?P<name>[가-힣]{{2,4}})(?P<title>\s*{_TITLE}(?:님)?)")
 _EMP_ID = re.compile(r"(?<![A-Za-z0-9])[Ee]1\d{3}(?!\d)")
 _SELF = re.compile(
@@ -241,8 +256,11 @@ def _classify_rule(s: HRState) -> HRState:
         intent = sensitive         # "sensitive" 또는 규정만 묻는 말("rule")
     elif other_id and _only_self_introduction(q):
         intent = "no_question"     # 다른 사번으로 자기소개만 (요청 없음)
-    elif other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _OTHER_PENSION.search(q):
+    elif (other_id or any(w in _TELL_OTHERS.sub(" ", q) for w in _OTHER_PERSON) or _OTHER_NAME.search(q) or _BARE_NAME.search(q)
+          or _OTHER_ROLE.search(_TELL_OTHERS.sub(" ", q)) or _OTHER_PENSION.search(q)):
         intent = "refuse"          # 타인 조회·권한 밖
+    elif not is_self and market_search.is_market_question(intent_q):
+        intent = "lookup"          # 실제 퇴직연금 공시 펀드 검색 (보험사 이름에 '삼성·현대'가 있어 다른 조직 판단보다 먼저)
     elif _OTHER_ORG.search(intent_q) or (
         not any(w in intent_q for w in _HR_WORDS)
         and not _PERSONAL_MASK_TAG.search(q)   # 개인정보 소개 문장은 기존대로 (질문 없음 처리)
@@ -687,9 +705,20 @@ G. 문서를 가리킬 때는 근거 머리말 [ ]에 적힌 문서 이름과 �
 H. 금액·인원·기간 같은 숫자는 근거에 적힌 표현 그대로 쓰세요. 한글로 적힌 숫자를 아라비아 숫자로 바꾸지 마세요."""
 
 
+# 실제 퇴직연금 펀드 검색 결과가 [조회 결과]에 있을 때만 덧붙이는 규칙
+MARKET_RULES = """
+[퇴직연금 상품 검색 규칙] [조회 결과]의 퇴직연금상품은 실제 공시 자료를 조건으로 거른 결과예요.
+A. 결과에 있는 펀드명·보험사·기준가·수익률·기준일만 그대로 쓰세요. 결과에 없는 펀드나 숫자를 지어내지 마세요.
+B. 추천·권유·평가 표현(추천, 유망, 유리, 좋은 선택, 가입하세요, 사세요 등)을 쓰지 마세요. 추천을 물어도 특정 상품을 고르지 말고 조건에 맞는 공시 사실만 알려 주세요.
+C. 화면은 마크다운을 그리지 않아요. 첫 줄에 건수를 쓰고, 펀드는 한 줄에 하나씩 "1. 펀드명 · 1년 8.10% · 기준가 1,145"처럼 쓰세요. 수익률은 소수 둘째 자리까지 쓰세요. 펀드코드는 쓰지 마세요.
+   결과의 종류가 "금리"면 한국산업은행 원리금보장 상품 금리예요. "1. 상품명 · 1년 · DC·IRP 3.50% · DB 3.60%"처럼 쓰고, 다른 은행 금리를 지어내지 마세요.
+D. 목록 아래에 "출처: … · 기준일 기준" 한 줄과 안내 한 줄(과거 수익률은 미래 수익을 보장하지 않음)만 덧붙이세요."""
+
+
 def _system_prompt(s: HRState) -> str:
-    """기밀문서 답변(conf_chat이 conf_hidden을 넣어 부름)이면 회의 기록 규칙을 덧붙여요"""
-    return SYSTEM_PROMPT + CONF_RULES if s.get("conf_hidden") is not None else SYSTEM_PROMPT
+    """기밀문서 답변(conf_chat이 conf_hidden을 넣어 부름)이면 회의 기록 규칙을, 실제 퇴직연금 펀드 검색이면 검색 규칙을 덧붙여요"""
+    prompt = SYSTEM_PROMPT + CONF_RULES if s.get("conf_hidden") is not None else SYSTEM_PROMPT
+    return prompt + MARKET_RULES if "퇴직연금상품" in (s.get("lookup") or {}) else prompt
 
 
 def _won(n):
@@ -723,6 +752,8 @@ def _lookup_sentences(lk: dict) -> list[str]:
         a = lk["휴직"]["휴직이력"]
         out.append(("휴직 이력은 " + ", ".join(f"{x['종류']}휴직 {x['시작일']}~{x['종료(예정)일']}" for x in a) + "이에요.")
                    if a else "휴직 이력이 없어요.")
+    if "퇴직연금상품" in lk:
+        out.append(market_search.sentence(lk["퇴직연금상품"]))
     if "근태" in lk:
         g = lk["근태"]
         recent = ", ".join(f"{r['날짜'][5:]} {r['출근']}~{r['퇴근']}" + (f"({r['상태']})" if r["상태"] != "정상" else "")
@@ -837,6 +868,9 @@ def _plain(text: str) -> str:
 
 def generate(s: HRState) -> HRState:
     answer = _plain(_fake_answer(s) if config.USE_FAKE_LLM else _llm_answer(s))
+    market = (s.get("lookup") or {}).get("퇴직연금상품")
+    if market and market_search.BANNED.search(answer):   # 추천으로 읽힐 표현이 섞이면 조회 결과 문장으로 바꿈
+        answer = market_search.sentence(market)
     if s.get("admin_result") is not None:          # 인사팀 집계 표는 LLM이 아니라 코드가 그대로 붙임
         answer = f"{answer}\n\n{_admin_table(s['admin_result'])}".strip()
     return {"answer": answer}

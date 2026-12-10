@@ -41,6 +41,24 @@ def test_new_question(prev, q):
     assert not mt.is_followup(q, [turn(prev)])
 
 
+@pytest.mark.parametrize("q", ["삼성생명 TDF 펀드 수익률 보여줘", "퇴직연금 TDF 상품 1년 수익률 높은 순으로"])
+def test_fund_search_after_hr_question_is_new(q):
+    """인사 질문 뒤 펀드 검색은 새 질문: '내 연차 삼성생명 TDF …'로 이어 붙으면 펀드 검색이 안 돌아요"""
+    assert mt.followup_reason(q, [turn("내 연차 몇 개 남았어?")]) == (False, "펀드 검색 질문")
+
+
+def test_fund_search_after_fund_search_can_follow():
+    assert mt.is_followup("교보생명 거는?", [turn("삼성생명 TDF 펀드 수익률 보여줘")])
+
+
+def test_rate_search_after_fund_search_is_new():
+    """펀드 3년 수익률 뒤 금리 질문에 '3년'이 붙어 3년 상품만 나오던 문제"""
+    h = [turn("삼성생명 TDF 3년 수익률 보여줘")]
+    assert mt.followup_reason("산업은행 퇴직연금 정기예금 금리 알려줘", h) == (False, "펀드·금리 검색 바뀜")
+    h = [turn("산업은행 퇴직연금 정기예금 금리 알려줘")]
+    assert mt.followup_reason("삼성생명 TDF 3년 수익률 보여줘", h) == (False, "펀드·금리 검색 바뀜")
+
+
 @pytest.mark.parametrize("q", ["신혼여행 가려는데 휴가 며칠까지 쓸수있냐", "신혼여행 휴가 며칠이야", "연차는?"])
 def test_after_refused_turn_new_question_is_not_glued(q):
     """타인 정보 거절 뒤 지시어 없는 질문은 새 질문: 거절한 질문이 붙거나 거절이 이어지지 않아요"""
