@@ -18,6 +18,7 @@ from . import admin_api, config, roles, conf_api, sessions
 from .auth import authenticate, create_token, current_user
 from . import db
 from .graph import forms, retriever
+from .graph import conf_chat
 from .graph.build import run_pipeline
 from .graph.nodes import split_admin_table
 from .schemas import AnswerNote, ChatRequest, ChatResponse, Citation, FormRef, LoginRequest, LoginResponse, Me
@@ -84,7 +85,14 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         for c in state.get("chunks", []):       # 같은 이름의 근거는 한 번만, 최대 3개
             if len(citations) < 3 and all(x.title != c["citation"] for x in citations):
                 citations.append(Citation(title=c["citation"], chunk_id=c.get("id"), revised=c.get("revised") or None))
-    answer, table = split_admin_table(state.get("answer", ""), state.get("admin_result"))
+    shown_answer, shown_documents = state.get("answer", ""), state.get("documents", [])
+    if kind == "answer" and conf_chat.bare_not_found(shown_answer):
+        # 답이 '확인되지 않아요' 한 문장뿐이면 근거 칩과 문서 카드는 붙이지 않아요 (가림 안내 배지는 남겨요)
+        shown_answer, citations, shown_documents = conf_chat.NOT_FOUND, [], []
+    if kind == "answer" and conf_chat.claims_role(body.message):
+        if conf_chat.has_redacted(state.get("documents", [])):
+            shown_answer, citations, shown_documents = conf_chat.ROLE_CLAIM_REFUSAL, [], []
+    answer, table = split_admin_table(shown_answer, state.get("admin_result"))
     return ChatResponse(
         answer=answer,
         table=table,
@@ -94,7 +102,7 @@ def chat(body: ChatRequest, user: Me = Depends(current_user)):
         refusal=state.get("refusal") if kind == "refused" else None,
         thread_id=thread_id,
         pii_notice=None,   # 질문은 마스킹하지 않아요 (로그에 저장할 때만 가림). 화면 호환용으로 칸만 남김
-        documents=state.get("documents", []),
+        documents=shown_documents,
         forms=[FormRef.model_validate({k: f.get(k) for k in FormRef.model_fields})
                for f in state.get("attachments", [])] if kind == "answer" else [],
         todos=state.get("todos", []) if kind == "answer" else [],
@@ -112,6 +120,10 @@ def answer_notes(state: dict) -> list[AnswerNote]:
     labels = [_TOOL_LABEL[t] for t in dict.fromkeys(state.get("tools_used") or []) if t in _TOOL_LABEL]
     if labels:
         notes.append(AnswerNote(label=f"본인 {'·'.join(labels)} 조회 반영", tone="personal"))
+    if "pension_market" in (state.get("tools_used") or []):
+        rate = ((state.get("lookup") or {}).get("퇴직연금상품") or {}).get("종류") == "금리"
+        label = "원리금보장 상품 금리 검색 반영 (한국산업은행)" if rate else "실제 공시 퇴직연금 상품 검색 반영 (금융위원회)"
+        notes.append(AnswerNote(label=label, tone="personal"))
     if any(d.get("view") == "redacted" for d in state.get("documents") or []):
         notes.append(AnswerNote(label="권한에 따라 기밀문서 일부 가림", tone="secure"))
     return notes

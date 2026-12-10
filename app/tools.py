@@ -7,7 +7,7 @@
 import re
 from datetime import date
 
-from . import db
+from . import db, market_search
 
 
 def _d(v):
@@ -156,6 +156,17 @@ def get_attendance(emp_id: str) -> dict:
             "기준일": asof.isoformat()}
 
 
+def get_pension(emp_id: str) -> dict:
+    """본인 퇴직연금: 제도(DB/DC/미가입)·운용사·가입일, DC면 적립금·보유상품·최근 부담금, DB면 퇴직금 추정액"""
+    from . import admin_tools                       # 인사팀 도구와 같은 조회·표시를 써요
+    r = db.fetch_one("SELECT e.emp_id, e.name, d.dept_name, e.grade, e.status FROM hr.employees e "
+                     "LEFT JOIN hr.departments d USING (dept_id) WHERE e.emp_id = %s", (emp_id,))
+    if not r:
+        return {}
+    row = admin_tools.pension_rows([r])[0]
+    return {k: v for k, v in row.items() if k not in ("사번", "이름", "부서", "직급", "재직상태")}
+
+
 def _year(v) -> int:
     return v.year if hasattr(v, "year") else int(str(v)[:4])
 
@@ -170,7 +181,9 @@ def asks_annual_leave_left(question: str) -> bool:
     return bool(_GENERIC_LEAVE_LEFT.search(question)) and not any(t in question for t in _SPECIFIC_LEAVE)
 
 
-_MARRIAGE_BENEFIT =("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
+# 퇴직연금 조회 단어 ("DB형·DC형"은 형까지 있어야 해요). "퇴직금"은 규정 질문이 많아 넣지 않아요
+PENSION_WORDS = ("퇴직연금", "DC형", "DB형", "IRP", "적립금", "디폴트옵션", "사전지정운용")
+_MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
 
 # 본인 출퇴근 기록. '시차출퇴근제'처럼 제도 이름만 있는 질문은 빼려고 '출퇴근' 단독은 넣지 않아요
 ATTENDANCE_WORDS = ("출퇴근 기록", "출퇴근기록", "출근 기록", "출근기록", "퇴근 기록", "퇴근기록", "근태", "지각",
@@ -197,17 +210,31 @@ TOOL_KEYWORDS = [
      "leave_history", get_leave_history),
     (("휴직", "복직", "육아휴직"), "absences", get_absences),
     (ATTENDANCE_WORDS, "attendance", get_attendance),
+    (PENSION_WORDS, "pension", get_pension),
+    # 실제 퇴직연금 공시 펀드 검색 (본인 자료가 아니라 질문 조건으로 찾음, market_search.is_market_question이 판단)
+    ((), "pension_market", market_search.search),
 ]
 TOOL_LABEL = {"leave_balance": "연차", "welfare_points": "복지포인트", "payroll": "급여", "family": "가족",
-              "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직", "attendance": "근태"}
+              "requests": "신청현황", "training": "교육", "leave_history": "휴가사용", "absences": "휴직", "attendance": "근태",
+              "pension": "퇴직연금", "pension_market": "퇴직연금상품"}
 # 이 표현은 도구 단어를 포함해도 해당 도구로 보지 않아요
 #   출퇴근 시간(제도·근무시간 이야기)은 '퇴근 시간'을 품고 있어서 빼요
 _TOOL_EXCLUDE: dict[str, tuple[str, ...]] = {"attendance": ("시차출퇴근", "출퇴근 시간", "출퇴근시간")}
 
 
+# 사번이 아니라 질문으로 찾는 도구
+_QUESTION_TOOLS = {"pension_market"}
+
+
 def tool_matches(name: str, words: tuple[str, ...], question: str) -> bool:
     if name == "leave_balance" and asks_annual_leave_left(question):
         return True
+    # 본인 퇴직연금(pension)과 공시 펀드 검색(pension_market)은 둘 중 하나만: 본인 이야기면 pension, 아니면 공시 검색
+    market = market_search.is_market_question(question) and not market_search.is_own_pension(question)
+    if name == "pension_market":
+        return market
+    if name == "pension" and market:
+        return False
     for phrase in _TOOL_EXCLUDE.get(name, ()):
         question = question.replace(phrase, " ")
     return any(w in question for w in words)
@@ -218,7 +245,7 @@ def run_lookups(emp_id: str, question: str) -> tuple[dict, list[str]]:
     out, used = {"기본정보": get_profile(emp_id)}, ["profile"]
     for words, name, fn in TOOL_KEYWORDS:
         if tool_matches(name, words, question):
-            r = fn(emp_id)
+            r = fn(question) if name in _QUESTION_TOOLS else fn(emp_id)
             if r:
                 out[TOOL_LABEL[name]] = r
                 used.append(name)

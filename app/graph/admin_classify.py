@@ -19,6 +19,8 @@ import logging
 import re
 from datetime import date, timedelta
 
+from ..tools import PENSION_WORDS   # 퇴직연금 단어 (본인 조회 도구와 같은 단어)
+
 log = logging.getLogger("hr_chat")
 
 SENSITIVE = ["괴롭힘", "성희롱", "성추행", "폭언", "고충", "따돌림", "부당", "갑질", "자살", "우울"]   # 징계는 민감 단어 아님
@@ -72,6 +74,7 @@ SEARCH_HINTS = {
     "trips_unsettled": "여비 정산 출장 후 정산서 제출",
     "long_trip_per_diem_check": "장기 출장 일비 감액 같은 지역 15일 초과",
     "duplicate_condolence_payments": "경조금 중복 지급 금지 같은 경조사",
+    "pension_status": "퇴직연금제도 확정급여형 확정기여형 부담금 적립금 운용",
 }
 LEAVE_TYPES = ["생리휴가", "보건휴가", "난임치료휴가", "병가", "공가", "청원", "장기재직", "포상휴가", "가족돌봄",
                "배우자출산", "출산전후", "대체휴가", "반차", "연차"]
@@ -248,15 +251,46 @@ def pick_tool(q: str, today: date) -> tuple[str | None, dict]:
     return None, {}
 
 
+# 퇴직연금 현황 질문 단어 (PENSION_WORDS와 같이 나오면 제도·운용사별 가입 현황)
+PENSION_AGG = ("몇 명", "가입자", "현황", "명단", "운용사별", "사업자별", "제도별", "비율", "인원", "합계", "총액")
+_EMP_ID = re.compile(r"(?<![A-Za-z0-9])([Ee]1\d{3})(?!\d)")
+# "이서준 퇴직연금", "이서준 과장의 DC형 적립금", "이서준님 IRP". 이름 끝 조사("이서준의")는 떼지 않고 넘겨요:
+# "이수은"처럼 조사 글자로 끝나는 이름이 있어서, 도구가 그 이름이 없을 때만 조사를 떼고 다시 찾아요 (admin_tools.pension_status)
+_PENSION_NAME = re.compile(rf"(?<![가-힣A-Za-z])([가-힣]{{2,4}})\s*(?:{_TITLE}(?:의|은|는|이|가)?)?\s*(?:퇴직연금|DC형|DB형|IRP|적립금|디폴트옵션)")
+_PARTICLE = re.compile(r"(?<=[가-힣]{2})(?:의|은|는|이|가)$")
+_NOT_NAME = {"직원", "사원", "전체", "우리", "회사", "부서", "본인", "저희", "임직원", "재직자", "퇴직자", "가입자", "올해",
+             "작년", "현재", "지금", "개인", "평균", "인사팀", "팀원", "사람", "운용사", "제도", "신규"}
+
+
+def _pension_target(q: str) -> dict:
+    """퇴직연금 질문에서 조회할 직원 (사번이 있으면 사번, 아니면 이름). 없으면 {}"""
+    m = _EMP_ID.search(q)
+    if m:
+        return {"emp_id": m.group(1).upper()}
+    for m in _PENSION_NAME.finditer(q):
+        name = re.sub(r"(?<=[가-힣]{2})(?:님|씨)$", "", m.group(1))
+        if not ({name, _PARTICLE.sub("", name)} & _NOT_NAME or any(w in name for w in ("연금", "퇴직", "별"))):
+            return {"name": name}
+    return {}
+
+
 def _pick_extra_tool(q: str, today: date, p, start, end, has) -> tuple[str, dict] | None:
     """집계 도구 28개용 규칙. 순서가 중요해요 (위에서부터): 더 구체적인 단어가 먼저."""
     year = start.year if p and start.year == end.year else None
     this_month = f"{start.year}-{start.month:02d}" if p and (end - start).days < 31 else None
 
+    # 퇴직연금: 특정 직원 가입정보는 "어떻게 돼 있어?"도 조회라 절차 확인보다 먼저
+    pension_target = _pension_target(q) if has(*PENSION_WORDS) else {}
+    if pension_target:
+        return "pension_status", pension_target
+
     # 절차·방법만 묻는 말은 규정 질문 ("명예퇴직 신청 자격이 어떻게 돼?", "전보제한 해제 신청 절차")
     if has("절차", "어떻게", "줄여줘야", "해제", "방법") and not has("명단", "누구", "몇 명", "직원", "사람", "목록"):
         return None
 
+    # 퇴직연금 제도·운용사별 가입 현황 (제도 설명만 물으면 규정 질문)
+    if has(*PENSION_WORDS) and has(*PENSION_AGG):
+        return "pension_status", {}
     # 휴가
     if "연차수당" in q and has("미사용", "예상", "총액", "얼마"):
         return "unused_leave_pay_estimate", {"year": year}

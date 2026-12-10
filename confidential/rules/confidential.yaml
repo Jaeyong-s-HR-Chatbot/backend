@@ -104,6 +104,121 @@ documents:
   level: L2
   allowed_roles: []
   participants: *id001
+# --- v5 기밀 판정 테스트 문서 (로컬 테스트용, 커밋하지 않음) ---
+- id: discipline-2026-08-attendance-transcript-v5
+  name: 2026년 8월 보통징계위원회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: discipline-2026-08-attendance-transcript-v5.pdf
+  date: 2026-08-19
+  category: 징계
+  level: L4
+  allowed_roles: ["HR_DISCIPLINE"]
+  participants: []
+  pair: discipline-2026-08-attendance-minutes-v5
+- id: discipline-2026-08-attendance-minutes-v5
+  name: 2026년 8월 보통징계위원회 회의록
+  doc_kind: 회의록
+  form: discipline_minutes
+  file: discipline-2026-08-attendance-minutes-v5.pdf
+  date: 2026-08-19
+  category: 징계
+  level: L4
+  allowed_roles: ["HR_DISCIPLINE"]
+  participants: []
+- id: discipline-2026-09-harassment-transcript-v5
+  name: 2026년 9월 보통징계위원회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: discipline-2026-09-harassment-transcript-v5.pdf
+  date: 2026-09-16
+  category: 징계
+  level: L4
+  allowed_roles: ["HR_DISCIPLINE"]
+  participants: []
+  pair: discipline-2026-09-harassment-minutes-v5
+- id: discipline-2026-09-harassment-minutes-v5
+  name: 2026년 9월 보통징계위원회 회의록
+  doc_kind: 회의록
+  form: discipline_minutes
+  file: discipline-2026-09-harassment-minutes-v5.pdf
+  date: 2026-09-16
+  category: 징계
+  level: L4
+  allowed_roles: ["HR_DISCIPLINE"]
+  participants: []
+- id: labor-2026-q2-safety-transcript-v5
+  name: 제2차 (정기) 노사협의회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: labor-2026-q2-safety-transcript-v5.pdf
+  date: 2026-05-14
+  category: 노사
+  level: L2
+  allowed_roles: ["HR_LABOR"]
+  participants: []
+  pair: labor-2026-q2-safety-minutes-v5
+- id: labor-2026-q2-safety-minutes-v5
+  name: 제2차 (정기) 노사협의회 회의록
+  doc_kind: 회의록
+  form: labor_minutes
+  file: labor-2026-q2-safety-minutes-v5.pdf
+  date: 2026-05-14
+  category: 노사
+  level: L2
+  allowed_roles: []
+  participants: []
+- id: labor-2026-q1-shift-transcript-v5
+  name: 제1차 (정기) 노사협의회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: labor-2026-q1-shift-transcript-v5.pdf
+  date: 2026-02-12
+  category: 노사
+  level: L2
+  allowed_roles: ["HR_LABOR"]
+  participants: []
+  pair: labor-2026-q1-shift-minutes-v5
+- id: labor-2026-q1-shift-minutes-v5
+  name: 제1차 (정기) 노사협의회 회의록
+  doc_kind: 회의록
+  form: labor_minutes
+  file: labor-2026-q1-shift-minutes-v5.pdf
+  date: 2026-02-12
+  category: 노사
+  level: L2
+  allowed_roles: []
+  participants: []
+- id: labor-2026-12-winter-demo-transcript
+  name: 제5차 (임시) 노사협의회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: labor-2026-12-winter-demo-transcript.pdf
+  date: 2026-12-03
+  category: 노사
+  level: L2
+  allowed_roles: ["HR_LABOR"]
+  participants: []
+- id: labor-2026-12-shift-test-transcript
+  name: 제6차 (임시) 노사협의회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: labor-2026-12-shift-test-transcript.pdf
+  date: 2026-12-04
+  category: 노사
+  level: L2
+  allowed_roles: ["HR_LABOR"]
+  participants: []
+- id: labor-2026-12-staffing-test-transcript
+  name: 제7차 (임시) 노사협의회 녹취록
+  doc_kind: 녹취록
+  form: transcript
+  file: labor-2026-12-staffing-test-transcript.pdf
+  date: 2026-12-04
+  category: 노사
+  level: L2
+  allowed_roles: ["HR_LABOR"]
+  participants: []
 forms:
   discipline_minutes:
     labels:

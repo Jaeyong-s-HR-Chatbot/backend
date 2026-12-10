@@ -4,6 +4,18 @@ PDF를 원본 조각(`conf.segments`)과 가린 검색용 사본(`conf.chunks_ma
 `sen`이 있는 조각의 검색용 본문은 `[민감정보]`로 저장합니다. 원본과 탐지 위치는 별도로 보존합니다.
 역할과 문서 머리말을 기준으로 미리보기와 검색의 원문·가림·차단을 판단합니다.
 
+## NER과 NLI의 역할
+
+| | NER | NLI |
+|---|---|---|
+| 하는 일 | 개인정보를 **가린 사본**을 만듦 | 발언마다 기밀 여부 **라벨만** 붙임 |
+| 본문 변경 | 이름·간접 식별 정보 가림, `sen`이 있으면 `[민감정보]`, 해당 부서 조각은 `[부서]` | 바꾸지 않음 |
+| 임베딩 | 가린 본문(`masked_text`)으로 만듦 | 영향 없음 (기밀 발언도 가린 본문으로 똑같이 임베딩) |
+| 저장 | `conf.chunks_masked.masked_text`·`speaker_masked` | `review_required`·조각 `level`을 임베딩과 같은 행에 메타데이터로 저장, 판정 유형·점수는 `conf.segments.nli_findings` |
+| 쓰이는 곳 | 검색·masked 미리보기 본문 | masked 모드 검색에서 `review_required = true` 조각 제외, 미리보기에서 통째로 가림 |
+
+원문(`conf.segments`)은 임베딩하지 않으며, full 권한 열람 때만 꺼내 씁니다.
+
 - `CONF_PDF_DIR`: PDF 폴더. 비우면 작업 폴더의 `raw`를 사용합니다.
 - `CONF_WORK_DIR`: 중간 결과 폴더. 비우면 `backend/data/conf`를 사용합니다.
 - `NER_MODEL_DIR`: NER 모델 이름 또는 로컬 경로. 비우면 `soddokayo/klue-roberta-base-ner`를 사용합니다.
