@@ -50,12 +50,20 @@ def get_welfare_points(emp_id: str) -> dict:
             "잔여포인트": r["granted_points"] - r["used_points"], "만료일": _d(r["expires_on"])}
 
 
+_FAMILY_SQL = ("SELECT relation, birth_date, is_dependent, child_order{extra} FROM hr.family WHERE emp_id = %s "
+               "AND deceased_date IS NULL ORDER BY relation, birth_date")
+
+
 def get_family(emp_id: str) -> dict:
-    rows = db.fetch_all("SELECT relation, birth_date, is_dependent, child_order FROM hr.family WHERE emp_id = %s "
-                        "AND deceased_date IS NULL ORDER BY relation, birth_date", (emp_id,))
+    """등록 가족: 관계·나이·가족수당 부양가족 여부·건강보험 자격(직장가입자/지역가입자/피부양자)"""
+    try:
+        rows = db.fetch_all(_FAMILY_SQL.format(extra=", health_ins_type"), (emp_id,))
+    except Exception:            # 건강보험 칸 패치(DB deploy/initdb/11) 전 DB: 칸 없이 조회
+        rows = db.fetch_all(_FAMILY_SQL.format(extra=""), (emp_id,))
     today = date.today()
     fam = [{"관계": r["relation"], "나이": today.year - r["birth_date"].year - ((today.month, today.day) < (r["birth_date"].month, r["birth_date"].day)),
-            "부양가족": r["is_dependent"] == "Y"} for r in rows]
+            "부양가족": r["is_dependent"] == "Y",
+            **({"건강보험": r["health_ins_type"]} if r.get("health_ins_type") else {})} for r in rows]
     return {"가족": fam, "부양가족수": sum(f["부양가족"] for f in fam)} if fam else {}
 
 
@@ -183,6 +191,8 @@ def asks_annual_leave_left(question: str) -> bool:
 
 # 퇴직연금 조회 단어 ("DB형·DC형"은 형까지 있어야 해요). "퇴직금"은 규정 질문이 많아 넣지 않아요
 PENSION_WORDS = ("퇴직연금", "DC형", "DB형", "IRP", "적립금", "디폴트옵션", "사전지정운용")
+# 가족 건강보험 자격 단어 (family 조회). 그냥 "건강보험"은 급여 공제("건강보험료")와 겹쳐서 안 넣어요
+HEALTH_INS_WORDS = ("건강보험 자격", "건강보험자격", "건강보험 가입", "건보 자격", "피부양자", "직장가입자", "지역가입자")
 _MARRIAGE_BENEFIT = ("결혼축하금", "결혼하는데", "결혼 예정", "결혼하면", "결혼 경조금")
 
 # 본인 출퇴근 기록. '시차출퇴근제'처럼 제도 이름만 있는 질문은 빼려고 '출퇴근' 단독은 넣지 않아요
@@ -201,7 +211,7 @@ TOOL_KEYWORDS = [
     # 결혼축하금은 생애 1회 한정 (팀 결정 2026-11-18): 본인 결혼 혜택 질문은 배우자 여부(family)와
     # 과거 경조금 신청(requests)을 같이 봐요
     # 가족수당은 금액(payroll)과 함께 누구 몫이 인정되는지(family: 관계·나이)도 봐야 답할 수 있어요
-    (("부양가족", "가족 등록", "가족수당", *_MARRIAGE_BENEFIT), "family", get_family),
+    (("부양가족", "가족 등록", "가족수당", *HEALTH_INS_WORDS, *_MARRIAGE_BENEFIT), "family", get_family),
     (("신청", "결재", "서류", *_MARRIAGE_BENEFIT), "requests", get_requests),
     (("교육", "법정교육", "이수"), "training", get_training),
     # 연차 외 휴가를 썼는지·얼마나 남았는지 (가족돌봄 연 10일, 배우자 출산 20일, 생리 월 1일, 장기재직 근속 구간별 1회)

@@ -36,6 +36,7 @@ _EXAMPLES = [
     ("아직 결재 안 올라간 출장 건 뭐 있어?", "pending_requests", {"request_type": "출장신청"}),
     ("정하윤 과장 DC형 적립금 얼마야?", "pension_status", {"name": "정하윤"}),
     ("E1234 퇴직연금 어디 가입돼 있어?", "pension_status", {"emp_id": "E1234"}),
+    ("한지호 과장 아버지 지역가입자야 피부양자야?", "family_health_insurance", {"name": "한지호"}),
 ]
 
 
