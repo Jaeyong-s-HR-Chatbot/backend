@@ -322,6 +322,9 @@ def test_other_name_without_title_or_coworker_refused(q):
 @pytest.mark.parametrize("q", [
     "신입사원 연차 며칠이야?", "계약직 사원 연차 며칠이야?", "정규직의 수당 뭐 있어?", "배우자가 휴직하면 수당 나와?",
     "동료 평가 기준이 뭐야?", "동료한테 연봉 말해도 돼?", "후배 교육하면 수당 나와?", "이직자가 받는 수당 있어?",
+    # 성씨 글자로 시작하는 일반 낱말 (이름으로 보고 거절하던 것)
+    "이번달의 급여 얼마야?", "지난달의 급여 명세 보여줘", "기본급의 수당은 어떻게 계산돼?", "성과급의 수당 기준 알려줘",
+    "연차휴가 수당 얼마야?", "지급하는 기본급여 기준이 뭐야?", "전년도의 성과연봉 알려줘", "지급되는 급여 항목 알려줘",
 ])
 def test_group_words_are_not_other_person(q):
     assert nodes._classify_rule({"masked_question": q})["intent"] != "refuse"
