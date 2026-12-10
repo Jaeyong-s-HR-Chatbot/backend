@@ -40,8 +40,17 @@ def access(emp_id: str, roles: set[str], doc: dict) -> AccessMode:
     return "masked" if level in {"L1", "L2"} else "deny"
 
 
-def _redacted(level: int) -> list[dict]:
-    return [{"redacted": True, "level": level}]
+def _redacted(level: int, lines: int | None = None) -> list[dict]:
+    item = {"redacted": True, "level": level}
+    if lines is not None:
+        item["lines"] = lines
+    return [item]
+
+
+def _lines(text: str, speaker: str | None) -> int:
+    """통째로 가린 발언의 상자 높이. 길이를 3단계로만 알려 줘요."""
+    size = len(text) + len(speaker or "")
+    return 1 if size <= 40 else 2 if size <= 100 else 3
 
 
 def _position(text: str, start, end, value) -> tuple[int, int]:
@@ -114,7 +123,7 @@ def segment_view(mode: AccessMode, segment: dict) -> list[dict]:
     if not isinstance(text, str) or (speaker is not None and not isinstance(speaker, str)):
         raise ValueError("유효하지 않은 문서 조각")
     if mode == "subject" and segment.get("article") not in SUBJECT_ARTICLES:
-        return _redacted(4)
+        return _redacted(4, _lines(text, speaker))
     if mode in {"full", "subject"}:
         return ([{"text": speaker}, {"text": ": "}] if speaker else []) + [{"text": text}]
     if mode != "masked" or segment.get("level") not in {"L1", "L2", "L3", "L4"}:
@@ -122,12 +131,13 @@ def segment_view(mode: AccessMode, segment: dict) -> list[dict]:
     level = max(3, int(segment["level"][1]))
     if type(segment.get("review_required")) is not bool:
         raise ValueError("유효하지 않은 검토 필요 표시")
+    whole = _lines(text, speaker)
     if segment["review_required"]:
-        return _redacted(level)
+        return _redacted(level, whole)
     if segment.get("sen"):
-        return _redacted(level)
+        return _redacted(level, whole)
     if is_subject_department(segment):
-        return _redacted(level)
+        return _redacted(level, whole)
     result = []
     if speaker:
         result.extend(_masked(speaker, _spans(segment, "speaker_label", speaker), level))

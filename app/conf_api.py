@@ -94,6 +94,7 @@ class ViewText(BaseModel):
 class ViewRedaction(BaseModel):
     redacted: Literal[True]
     level: Literal[1, 2, 3, 4]
+    lines: Literal[1, 2, 3] | None = None
 
 
 class ViewBlock(BaseModel):
