@@ -1,7 +1,7 @@
 """별지 서식 쪽 그림 만들기: 원본 규정 PDF에서 서식이 있는 쪽만 PNG로 → 챗봇 서식 뷰어가 보여줘요.
 
 실행 (backend 폴더에서, 한 번만. 원본이 바뀌면 다시):
-    ../DB/.venv/Scripts/python ../DB/rag_fetch.py        # 원본 규정 받기 → ../DB/data/regs/raw (r03.pdf …)
+    ../DB/.venv/Scripts/python ../DB/scripts/rag/rag_fetch.py        # 원본 규정 받기 → ../DB/data/regs/raw (r03.pdf …)
     .venv/Scripts/python scripts/build_form_pages.py
 
 - 서식 쪽 번호: ../DB/data/hang/chunks.jsonl 의 서식·서식안내 조각 page (1부터, DB rag.chunks와 같은 값)
